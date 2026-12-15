@@ -1,0 +1,79 @@
+name: eigooo
+options:
+  bundleIdPrefix: io.github.k-omotani
+  deploymentTarget:
+    iOS: "26.0"
+    macOS: "26.0"
+  xcodeVersion: "26.0"
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+
+targets:
+  eigooo:
+    type: application
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - path: eigooo
+        excludes:
+          - eigooo.entitlements
+    entitlements:
+      path: eigooo/eigooo.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.k-omotani.eigooo
+        PRODUCT_NAME: eigooo
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: eigooo
+        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
+        INFOPLIST_KEY_UILaunchStoryboardName: ""
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        ENABLE_APP_SANDBOX: YES
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": eigooo/eigooo.entitlements
+
+  eigoooTests:
+    type: bundle.unit-test
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - path: eigoooTests
+    dependencies:
+      - target: eigooo
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.k-omotani.eigoooTests
+        GENERATE_INFOPLIST_FILE: YES
+        BUNDLE_LOADER: $(TEST_HOST)
+        "TEST_HOST[sdk=iphoneos*]": $(BUILT_PRODUCTS_DIR)/eigooo.app/eigooo
+        "TEST_HOST[sdk=iphonesimulator*]": $(BUILT_PRODUCTS_DIR)/eigooo.app/eigooo
+        "TEST_HOST[sdk=macosx*]": $(BUILT_PRODUCTS_DIR)/eigooo.app/Contents/MacOS/eigooo
+
+schemes:
+  eigooo:
+    build:
+      targets:
+        eigooo: all
+        eigoooTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - eigoooTests
+    archive:
+      config: Release
