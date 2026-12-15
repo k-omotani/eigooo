@@ -51,6 +51,8 @@ The generated `eigooo.xcodeproj` is also committed so XcodeGen is not required.
 
 Run the `eigoooTests` target from Xcode with `Cmd+U`. The tests cover language detection, input validation, prompt construction, details caching, and stale-result invalidation with a mock engine.
 
+GitHub Actions also builds and tests the app without code signing on a macOS 26 runner, covering both macOS and iOS Simulator. CI verifies compilation and the mock-based unit tests; it does not exercise real Foundation Models inference, which requires Apple Intelligence hardware.
+
 ## Privacy
 
 - No network requests
