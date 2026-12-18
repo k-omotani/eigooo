@@ -44,13 +44,19 @@ For an iPhone, the device may also need Developer Mode enabled and the developer
 Each CI run uploads an ad-hoc signed Release build of the macOS app as the `eigooo-macos.zip` artifact.
 
 ```sh
-gh run download <run-id> -n eigooo-macos.zip
+gh run download <run-id> -R k-omotani/eigooo -n eigooo-macos.zip
+open eigooo.app
+```
+
+`gh run download` extracts the zip, so `eigooo.app` appears in the current directory.
+
+If you download `eigooo-macos.zip` from the Actions page in a browser instead, unzip it and remove the quarantine attribute before opening. The app is ad-hoc signed, not notarized, so Gatekeeper blocks a browser-downloaded copy:
+
+```sh
 ditto -x -k eigooo-macos.zip .
 xattr -dr com.apple.quarantine eigooo.app
 open eigooo.app
 ```
-
-The app is ad-hoc signed, not notarized, so Gatekeeper blocks it until the quarantine attribute is removed.
 
 `project.yml` is included as an XcodeGen source of truth. If you use XcodeGen, regenerate the project with:
 
