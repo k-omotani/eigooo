@@ -43,12 +43,17 @@ For an iPhone, the device may also need Developer Mode enabled and the developer
 
 Each CI run uploads an ad-hoc signed Release build of the macOS app as the `eigooo-macos.zip` artifact.
 
+Download it from the latest successful run on `main`:
+
 ```sh
-gh run download <run-id> -R k-omotani/eigooo -n eigooo-macos.zip
+run_id=$(gh run list -R k-omotani/eigooo -w CI -b main -e push -s success -L 1 --json databaseId -q '.[0].databaseId')
+gh run download "$run_id" -R k-omotani/eigooo -n eigooo-macos.zip
 open eigooo.app
 ```
 
 `gh run download` extracts the zip, so `eigooo.app` appears in the current directory.
+
+Pull request runs upload the same artifact. Only run artifacts from `main` or from pull requests you wrote yourself: the ad-hoc signature does not identify who built the app.
 
 If you download `eigooo-macos.zip` from the Actions page in a browser instead, unzip it and remove the quarantine attribute before opening. The app is ad-hoc signed, not notarized, so Gatekeeper blocks a browser-downloaded copy:
 
