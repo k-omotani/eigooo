@@ -17,7 +17,8 @@ concurrency:
 jobs:
   build-and-test:
     name: Build and test (macOS + iOS Simulator)
-    runs-on: macos-26
+    # The arm64 macos-26 pool often fails to assign a runner at all; the universal app builds fine on x64.
+    runs-on: macos-26-intel
     timeout-minutes: 30
 
     steps:
