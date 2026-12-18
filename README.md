@@ -39,6 +39,19 @@ The deployment target is iOS 26 / macOS 26 because the first implementation uses
 
 For an iPhone, the device may also need Developer Mode enabled and the developer certificate trusted in Settings.
 
+### Run the macOS app built by CI (no Xcode needed)
+
+Each CI run uploads an ad-hoc signed Release build of the macOS app as the `eigooo-macos.zip` artifact.
+
+```sh
+gh run download <run-id> -n eigooo-macos.zip
+ditto -x -k eigooo-macos.zip .
+xattr -dr com.apple.quarantine eigooo.app
+open eigooo.app
+```
+
+The app is ad-hoc signed, not notarized, so Gatekeeper blocks it until the quarantine attribute is removed.
+
 `project.yml` is included as an XcodeGen source of truth. If you use XcodeGen, regenerate the project with:
 
 ```sh
