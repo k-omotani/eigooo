@@ -24,6 +24,9 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
 
+      - name: Lint Xcode project file
+        run: plutil -lint eigooo.xcodeproj/project.pbxproj
+
       - name: Show toolchain
         run: |
           sw_vers
@@ -56,6 +59,33 @@ jobs:
             DEVELOPMENT_TEAM= \
             ONLY_ACTIVE_ARCH=YES \
             test
+
+      - name: Build macOS app for download
+        run: |
+          xcodebuild \
+            -project eigooo.xcodeproj \
+            -scheme eigooo \
+            -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -derivedDataPath .derivedData/macos-release \
+            CODE_SIGNING_ALLOWED=NO \
+            DEVELOPMENT_TEAM= \
+            build
+
+      # Without a signing team in CI, an ad-hoc signature is the only way to get an app that launches on Apple Silicon.
+      - name: Sign and package macOS app
+        run: |
+          app=.derivedData/macos-release/Build/Products/Release/eigooo.app
+          codesign --force --deep --sign - --entitlements eigooo/eigooo.entitlements "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/eigooo-macos.zip"
+
+      - name: Upload macOS app
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/eigooo-macos.zip
+          archive: false
+          if-no-files-found: error
 
       - name: Build for iOS Simulator
         run: |

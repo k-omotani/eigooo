@@ -39,6 +39,31 @@ The deployment target is iOS 26 / macOS 26 because the first implementation uses
 
 For an iPhone, the device may also need Developer Mode enabled and the developer certificate trusted in Settings.
 
+### Run the macOS app built by CI (no Xcode needed)
+
+Each CI run uploads an ad-hoc signed Release build of the macOS app as the `eigooo-macos.zip` artifact.
+
+Download it from the latest successful run on `main`:
+
+```sh
+run_id=$(gh run list -R k-omotani/eigooo -w CI -b main -e push -s success -L 1 --json databaseId -q '.[0].databaseId // empty') &&
+  [ -n "$run_id" ] &&
+  gh run download "$run_id" -R k-omotani/eigooo -n eigooo-macos.zip &&
+  open eigooo.app
+```
+
+`gh run download` extracts the zip, so `eigooo.app` appears in the current directory.
+
+Pull request runs upload the same artifact. Only run artifacts from `main` or from pull requests you wrote yourself: the ad-hoc signature does not identify who built the app.
+
+If you download `eigooo-macos.zip` from the Actions page in a browser instead, unzip it and remove the quarantine attribute before opening. The app is ad-hoc signed, not notarized, so Gatekeeper blocks a browser-downloaded copy:
+
+```sh
+ditto -x -k eigooo-macos.zip .
+xattr -dr com.apple.quarantine eigooo.app
+open eigooo.app
+```
+
 `project.yml` is included as an XcodeGen source of truth. If you use XcodeGen, regenerate the project with:
 
 ```sh
