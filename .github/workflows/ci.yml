@@ -24,6 +24,9 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
 
+      - name: Lint Xcode project file
+        run: plutil -lint eigooo.xcodeproj/project.pbxproj
+
       - name: Show toolchain
         run: |
           sw_vers
