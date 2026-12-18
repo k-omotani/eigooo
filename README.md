@@ -46,9 +46,10 @@ Each CI run uploads an ad-hoc signed Release build of the macOS app as the `eigo
 Download it from the latest successful run on `main`:
 
 ```sh
-run_id=$(gh run list -R k-omotani/eigooo -w CI -b main -e push -s success -L 1 --json databaseId -q '.[0].databaseId')
-gh run download "$run_id" -R k-omotani/eigooo -n eigooo-macos.zip
-open eigooo.app
+run_id=$(gh run list -R k-omotani/eigooo -w CI -b main -e push -s success -L 1 --json databaseId -q '.[0].databaseId // empty') &&
+  [ -n "$run_id" ] &&
+  gh run download "$run_id" -R k-omotani/eigooo -n eigooo-macos.zip &&
+  open eigooo.app
 ```
 
 `gh run download` extracts the zip, so `eigooo.app` appears in the current directory.
