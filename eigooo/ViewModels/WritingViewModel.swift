@@ -17,15 +17,20 @@ final class WritingViewModel: ObservableObject {
     @Published private(set) var errorMessage: String?
     @Published private(set) var didCopy = false
 
+    @Published private(set) var historyEntries: [HistoryEntry]
+
     private let engine: any WritingEngine
+    private let history: HistoryStore
     private var generationTask: Task<Void, Never>?
     private var detailsTask: Task<Void, Never>?
     private var copyFeedbackTask: Task<Void, Never>?
     private var activeRequest: WritingRequest?
     private var activeRequestID: UUID?
 
-    init(engine: any WritingEngine = FoundationModelsEngine()) {
+    init(engine: any WritingEngine = FoundationModelsEngine(), history: HistoryStore = HistoryStore()) {
         self.engine = engine
+        self.history = history
+        historyEntries = history.load()
         refreshAvailability()
     }
 
@@ -131,6 +136,10 @@ final class WritingViewModel: ObservableObject {
                 guard activeRequestID == requestID else { return }
                 if result.isEmpty {
                     errorMessage = WritingEngineError.generationFailed.localizedDescription
+                } else {
+                    historyEntries = history.add(HistoryEntry(
+                        input: request.input, mode: request.mode, tone: request.tone, result: result
+                    ))
                 }
             } catch is CancellationError {
                 // A newer request, clear action, or edit owns the state now.
@@ -200,6 +209,35 @@ final class WritingViewModel: ObservableObject {
         detailsErrorMessage = nil
         errorMessage = nil
         didCopy = false
+    }
+
+    /// Replaces the current work with text taken from another app and converts it right away.
+    func convertCapturedText(_ text: String) {
+        let text = InputValidator.normalized(text)
+        guard !text.isEmpty else { return }
+        clear()
+        modeSelection = .automatic
+        input = text
+        generate()
+    }
+
+    /// Shows a past result again without generating it.
+    func restore(_ entry: HistoryEntry) {
+        clear()
+        input = entry.input
+        tone = entry.tone
+        if LanguageDetector.resolve(input: entry.input, selection: modeSelection) != entry.mode {
+            modeSelection = entry.mode == .compose ? .compose : .proofread
+        }
+        activeRequest = WritingRequest(input: entry.input, mode: entry.mode, tone: entry.tone)
+        activeRequestID = UUID()
+        result = entry.result
+        resultMode = entry.mode
+    }
+
+    func clearHistory() {
+        history.clear()
+        historyEntries = history.load()
     }
 
     func markCopied() {

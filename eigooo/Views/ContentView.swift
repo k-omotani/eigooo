@@ -7,6 +7,9 @@ struct ContentView: View {
     #if os(iOS)
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     #endif
+    #if os(macOS)
+    @ObservedObject private var quickCapture = QuickCapture.shared
+    #endif
     @Environment(\.scenePhase) private var scenePhase
 
     private static let resultID = "result"
@@ -66,6 +69,7 @@ struct ContentView: View {
                 modePicker
                     .frame(maxWidth: 360, alignment: .leading)
                 Spacer()
+                historyMenu
                 toneMenu
             }
 
@@ -94,10 +98,12 @@ struct ContentView: View {
                         HStack {
                             title
                             Spacer()
+                            historyMenu
                             toneMenu
                         }
                         VStack(alignment: .leading) {
                             title
+                            historyMenu
                             toneMenu
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -157,6 +163,37 @@ struct ContentView: View {
         .pickerStyle(.segmented)
         .labelsHidden()
         .controlSize(.large)
+    }
+
+    private var historyMenu: some View {
+        Menu {
+            ForEach(viewModel.historyEntries) { entry in
+                Button {
+                    isDetailsExpanded = false
+                    viewModel.restore(entry)
+                } label: {
+                    Text(entry.input.menuPreview)
+                    Text(entry.result.menuPreview)
+                }
+            }
+            Divider()
+            Button("履歴をすべて消去", role: .destructive) {
+                viewModel.clearHistory()
+            }
+        } label: {
+            Label("履歴", systemImage: "clock.arrow.circlepath")
+                .labelStyle(.titleAndIcon)
+                .font(.subheadline.weight(.medium))
+        }
+        .menuOrder(.fixed)
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
+        #if os(macOS)
+        .fixedSize()
+        #endif
+        .disabled(viewModel.historyEntries.isEmpty)
+        .accessibilityHint("直近\(HistoryStore.maximumEntries)件の結果を呼び出します")
     }
 
     private var toneMenu: some View {
@@ -291,11 +328,41 @@ struct ContentView: View {
             .bannerBackground(.orange)
         }
 
+        #if os(macOS)
+        if quickCapture.problem == .clipboardUnreadable {
+            Label("クリップボードの中身を控えられなかったため、選択した文章の読み取りを中止しました。文章をコピーして貼り付けてください。", systemImage: "doc.on.clipboard")
+                .font(.subheadline)
+                .bannerBackground(.orange)
+        }
+
+        if quickCapture.problem == .needsAccessibility {
+            VStack(alignment: .leading, spacing: 6) {
+                Label("⌘J で選択した文章を読み取るには許可が必要です", systemImage: "hand.raised.fill")
+                    .font(.subheadline.weight(.semibold))
+                Text("今回はクリップボードの文章を使いました。「プライバシーとセキュリティ > アクセシビリティ」で eigooo をオンにしてください。オンでも変わらないときは、一覧から削除して追加し直してください。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Button("設定を開く") {
+                    quickCapture.openPermissionSettings()
+                }
+                .buttonStyle(QuietButtonStyle())
+            }
+            .bannerBackground(.orange)
+        }
+        #endif
+
         if viewModel.isInputTooLong {
             Label("\(InputValidator.maximumCharacters)文字以内に分けてください", systemImage: "scissors")
                 .font(.subheadline)
                 .bannerBackground(.red)
         }
+    }
+}
+
+private extension String {
+    var menuPreview: String {
+        let line = split(whereSeparator: \.isNewline).joined(separator: " ")
+        return line.count > 40 ? line.prefix(40) + "…" : line
     }
 }
 

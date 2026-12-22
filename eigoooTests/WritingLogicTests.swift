@@ -77,7 +77,7 @@ final class WritingLogicTests: XCTestCase {
     @MainActor
     func testViewModelCachesDetailsForCurrentResult() async {
         let engine = MockWritingEngine()
-        let viewModel = WritingViewModel(engine: engine)
+        let viewModel = WritingViewModel(engine: engine, history: makeHistory())
         viewModel.input = "明日の会議を遅らせてもいいですか？"
 
         viewModel.generate()
@@ -96,7 +96,7 @@ final class WritingLogicTests: XCTestCase {
 
     @MainActor
     func testActionTitleFollowsDetectedMode() {
-        let viewModel = WritingViewModel(engine: MockWritingEngine())
+        let viewModel = WritingViewModel(engine: MockWritingEngine(), history: makeHistory())
         XCTAssertEqual(viewModel.actionTitle, "変換する")
 
         viewModel.input = "確認をお願いします。"
@@ -112,7 +112,7 @@ final class WritingLogicTests: XCTestCase {
     @MainActor
     func testEditingInputInvalidatesResult() async {
         let engine = MockWritingEngine()
-        let viewModel = WritingViewModel(engine: engine)
+        let viewModel = WritingViewModel(engine: engine, history: makeHistory())
         viewModel.input = "確認をお願いします。"
 
         viewModel.generate()
@@ -125,6 +125,98 @@ final class WritingLogicTests: XCTestCase {
         XCTAssertTrue(viewModel.result.isEmpty)
         XCTAssertNil(viewModel.resultMode)
         XCTAssertNil(viewModel.details)
+    }
+
+    func testHistoryKeepsTenNewestEntries() {
+        let history = makeHistory()
+        for index in 1...12 {
+            history.add(HistoryEntry(input: "文\(index)", mode: .compose, tone: .standard, result: "Text \(index)"))
+        }
+
+        XCTAssertEqual(history.load().map(\.input), (3...12).reversed().map { "文\($0)" })
+    }
+
+    func testHistoryIsExcludedFromBackup() throws {
+        let history = makeHistory()
+        history.add(HistoryEntry(input: "確認", mode: .compose, tone: .standard, result: "Check"))
+
+        let directory = history.fileURL.deletingLastPathComponent()
+        let values = try directory.resourceValues(forKeys: [.isExcludedFromBackupKey])
+        XCTAssertEqual(values.isExcludedFromBackup, true)
+    }
+
+    func testHistoryReplacesEntryForSameRequest() {
+        let history = makeHistory()
+        history.add(HistoryEntry(input: "確認", mode: .compose, tone: .standard, result: "Old"))
+        history.add(HistoryEntry(input: "別件", mode: .compose, tone: .standard, result: "Other"))
+        history.add(HistoryEntry(input: "確認", mode: .compose, tone: .standard, result: "New"))
+        history.add(HistoryEntry(input: "確認", mode: .compose, tone: .polite, result: "Polite"))
+
+        XCTAssertEqual(history.load().map(\.result), ["Polite", "New", "Other"])
+    }
+
+    @MainActor
+    func testCompletedResultIsSavedAcrossLaunches() async {
+        let history = makeHistory()
+        let viewModel = WritingViewModel(engine: MockWritingEngine(), history: history)
+        viewModel.input = "明日の会議を遅らせてもいいですか？"
+        viewModel.generate()
+        await waitUntil { !viewModel.isGenerating }
+
+        let relaunched = WritingViewModel(engine: MockWritingEngine(), history: history)
+        XCTAssertEqual(relaunched.historyEntries.map(\.result), ["Would it be okay to push tomorrow's meeting back?"])
+
+        relaunched.clearHistory()
+        XCTAssertTrue(relaunched.historyEntries.isEmpty)
+        XCTAssertTrue(history.load().isEmpty)
+    }
+
+    @MainActor
+    func testFailedGenerationIsNotSaved() async {
+        let viewModel = WritingViewModel(engine: MockWritingEngine(fails: true), history: makeHistory())
+        viewModel.input = "確認をお願いします。"
+        viewModel.generate()
+        await waitUntil { !viewModel.isGenerating }
+
+        XCTAssertFalse(viewModel.result.isEmpty)
+        XCTAssertTrue(viewModel.historyEntries.isEmpty)
+    }
+
+    @MainActor
+    func testRestoringHistorySurvivesChangeNotificationsAndLoadsDetails() async {
+        let viewModel = WritingViewModel(engine: MockWritingEngine(), history: makeHistory())
+        // Automatic detection would pick compose here, so the restored mode must be explicit.
+        let entry = HistoryEntry(input: "確認 please", mode: .proofread, tone: .polite, result: "Please confirm.")
+        viewModel.restore(entry)
+        viewModel.inputChanged()
+        viewModel.settingsChanged()
+
+        XCTAssertEqual(viewModel.input, entry.input)
+        XCTAssertEqual(viewModel.result, "Please confirm.")
+        XCTAssertEqual(viewModel.resultMode, .proofread)
+        XCTAssertEqual(viewModel.tone, .polite)
+
+        viewModel.loadDetailsIfNeeded()
+        await waitUntil { !viewModel.isLoadingDetails }
+        XCTAssertEqual(viewModel.details?.assessment, "自然な表現です。")
+    }
+
+    @MainActor
+    func testCapturedTextIsConvertedWithAutomaticMode() async {
+        let viewModel = WritingViewModel(engine: MockWritingEngine(), history: makeHistory())
+        viewModel.modeSelection = .proofread
+        viewModel.convertCapturedText("  確認をお願いします。\n")
+        viewModel.inputChanged()
+        viewModel.settingsChanged()
+        await waitUntil { !viewModel.isGenerating }
+
+        XCTAssertEqual(viewModel.input, "確認をお願いします。")
+        XCTAssertEqual(viewModel.resultMode, .compose)
+        XCTAssertFalse(viewModel.result.isEmpty)
+    }
+
+    private func makeHistory() -> HistoryStore {
+        HistoryStore(fileURL: .temporaryDirectory.appending(path: "eigoooTests-\(UUID().uuidString)/history.json"))
     }
 
     @MainActor
@@ -142,6 +234,11 @@ final class WritingLogicTests: XCTestCase {
 
 private final class MockWritingEngine: WritingEngine, @unchecked Sendable {
     private(set) var detailsCallCount = 0
+    private let fails: Bool
+
+    init(fails: Bool = false) {
+        self.fails = fails
+    }
 
     func availability() -> EngineAvailability {
         .available
@@ -151,7 +248,7 @@ private final class MockWritingEngine: WritingEngine, @unchecked Sendable {
         AsyncThrowingStream { continuation in
             continuation.yield("Would it be okay")
             continuation.yield("Would it be okay to push tomorrow's meeting back?")
-            continuation.finish()
+            continuation.finish(throwing: fails ? WritingEngineError.generationFailed : nil)
         }
     }
 
