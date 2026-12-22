@@ -8,9 +8,14 @@ import Carbon.HIToolbox
 /// Without it, the current clipboard text is used instead.
 @MainActor
 final class QuickCapture: ObservableObject {
+    enum Problem {
+        case needsAccessibility
+        case clipboardUnreadable
+    }
+
     static let shared = QuickCapture()
 
-    @Published private(set) var needsPermission = false
+    @Published private(set) var problem: Problem?
     @Published private(set) var isEnabled: Bool
 
     /// Receives the captured text, or nil when there was nothing to capture.
@@ -46,7 +51,7 @@ final class QuickCapture: ObservableObject {
         } else {
             if let hotKey { UnregisterEventHotKey(hotKey) }
             hotKey = nil
-            needsPermission = false
+            problem = nil
         }
     }
 
@@ -79,26 +84,21 @@ final class QuickCapture: ObservableObject {
 
     private func capturedText() async -> String? {
         guard CGPreflightPostEventAccess() else {
-            if !needsPermission {
+            if problem != .needsAccessibility {
                 CGRequestPostEventAccess()
             }
-            needsPermission = true
+            problem = .needsAccessibility
             return Clipboard.text
         }
-        needsPermission = false
+        problem = nil
         return await copySelection()
     }
 
     private func copySelection() async -> String? {
         let pasteboard = NSPasteboard.general
-        let saved = (pasteboard.pasteboardItems ?? []).map { item in
-            let copy = NSPasteboardItem()
-            for type in item.types {
-                if let data = item.data(forType: type) {
-                    copy.setData(data, forType: type)
-                }
-            }
-            return copy
+        guard let saved = snapshot(of: pasteboard) else {
+            problem = .clipboardUnreadable
+            return nil
         }
         let initialCount = pasteboard.changeCount
 
@@ -122,6 +122,26 @@ final class QuickCapture: ObservableObject {
             pasteboard.writeObjects(saved)
         }
         return text
+    }
+
+    /// Returns nil when existing contents cannot be read, because copying over them would lose them.
+    private func snapshot(of pasteboard: NSPasteboard) -> [NSPasteboardItem]? {
+        guard pasteboard.accessBehavior != .alwaysDeny else { return nil }
+        guard let items = pasteboard.pasteboardItems else {
+            return (pasteboard.types ?? []).isEmpty ? [] : nil
+        }
+        var saved: [NSPasteboardItem] = []
+        for item in items where !item.types.isEmpty {
+            let copy = NSPasteboardItem()
+            for type in item.types {
+                if let data = item.data(forType: type) {
+                    copy.setData(data, forType: type)
+                }
+            }
+            guard !copy.types.isEmpty else { return nil }
+            saved.append(copy)
+        }
+        return saved
     }
 }
 #endif

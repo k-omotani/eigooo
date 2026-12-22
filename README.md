@@ -112,7 +112,7 @@ GitHub Actions also builds and tests the app without code signing on a macOS 26 
 
 - No network requests
 - No analytics
-- The last 10 inputs and results are stored only on the device, unencrypted in the app's preferences; **履歴 > 履歴をすべて消去** deletes them
+- The last 10 inputs and results are stored only on the device in a file excluded from backups; **履歴 > 履歴をすべて消去** deletes them
 - Cmd+J reads the selection by copying it, then restores your previous clipboard
 - No account or API key
 - Input is sent only to Apple's on-device Foundation Models framework

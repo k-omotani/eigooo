@@ -136,6 +136,15 @@ final class WritingLogicTests: XCTestCase {
         XCTAssertEqual(history.load().map(\.input), (3...12).reversed().map { "文\($0)" })
     }
 
+    func testHistoryIsExcludedFromBackup() throws {
+        let history = makeHistory()
+        history.add(HistoryEntry(input: "確認", mode: .compose, tone: .standard, result: "Check"))
+
+        let directory = history.fileURL.deletingLastPathComponent()
+        let values = try directory.resourceValues(forKeys: [.isExcludedFromBackupKey])
+        XCTAssertEqual(values.isExcludedFromBackup, true)
+    }
+
     func testHistoryReplacesEntryForSameRequest() {
         let history = makeHistory()
         history.add(HistoryEntry(input: "確認", mode: .compose, tone: .standard, result: "Old"))
@@ -207,7 +216,7 @@ final class WritingLogicTests: XCTestCase {
     }
 
     private func makeHistory() -> HistoryStore {
-        HistoryStore(defaults: UserDefaults(suiteName: "eigoooTests.\(UUID().uuidString)")!)
+        HistoryStore(fileURL: .temporaryDirectory.appending(path: "eigoooTests-\(UUID().uuidString)/history.json"))
     }
 
     @MainActor

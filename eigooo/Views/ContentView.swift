@@ -329,7 +329,13 @@ struct ContentView: View {
         }
 
         #if os(macOS)
-        if quickCapture.needsPermission {
+        if quickCapture.problem == .clipboardUnreadable {
+            Label("クリップボードの中身を控えられなかったため、選択した文章の読み取りを中止しました。文章をコピーして貼り付けてください。", systemImage: "doc.on.clipboard")
+                .font(.subheadline)
+                .bannerBackground(.orange)
+        }
+
+        if quickCapture.problem == .needsAccessibility {
             VStack(alignment: .leading, spacing: 6) {
                 Label("⌘J で選択した文章を読み取るには許可が必要です", systemImage: "hand.raised.fill")
                     .font(.subheadline.weight(.semibold))
