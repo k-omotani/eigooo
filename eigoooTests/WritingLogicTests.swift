@@ -95,6 +95,21 @@ final class WritingLogicTests: XCTestCase {
     }
 
     @MainActor
+    func testActionTitleFollowsDetectedMode() {
+        let viewModel = WritingViewModel(engine: MockWritingEngine())
+        XCTAssertEqual(viewModel.actionTitle, "変換する")
+
+        viewModel.input = "確認をお願いします。"
+        XCTAssertEqual(viewModel.actionTitle, "英語にする")
+
+        viewModel.input = "Please confirm it."
+        XCTAssertEqual(viewModel.actionTitle, "添削する")
+
+        viewModel.modeSelection = .compose
+        XCTAssertEqual(viewModel.actionTitle, "英語にする")
+    }
+
+    @MainActor
     func testEditingInputInvalidatesResult() async {
         let engine = MockWritingEngine()
         let viewModel = WritingViewModel(engine: engine)

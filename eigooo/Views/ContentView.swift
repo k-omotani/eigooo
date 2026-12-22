@@ -1,42 +1,29 @@
 import SwiftUI
 
-#if os(iOS)
-import UIKit
-#elseif os(macOS)
-import AppKit
-#endif
-
 struct ContentView: View {
-    @StateObject private var viewModel = WritingViewModel()
+    @StateObject private var viewModel: WritingViewModel
     @FocusState private var isInputFocused: Bool
     @State private var isDetailsExpanded = false
+    #if os(iOS)
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    #endif
     @Environment(\.scenePhase) private var scenePhase
 
+    private static let resultID = "result"
+
+    init(viewModel: @autoclosure @escaping @MainActor () -> WritingViewModel = WritingViewModel()) {
+        _viewModel = StateObject(wrappedValue: viewModel())
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                header
-
-                if case .unavailable(let message) = viewModel.availability {
-                    availabilityBanner(message: message)
-                }
-
-                controls
-                inputEditor
-                actionBar
-
-                if let errorMessage = viewModel.errorMessage {
-                    errorBanner(message: errorMessage)
-                }
-
-                resultCard
+        GeometryReader { proxy in
+            if proxy.size.width >= 700, hasRoomForTwoPanes {
+                wideLayout
+            } else {
+                compactLayout
             }
-            .frame(maxWidth: 760)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 24)
-            .frame(maxWidth: .infinity)
         }
-        .background(Color.platformBackground)
+        .background(Theme.canvas.ignoresSafeArea())
         .onAppear {
             viewModel.refreshAvailability()
             isInputFocused = true
@@ -55,435 +42,260 @@ struct ContentView: View {
         .onChange(of: viewModel.tone) { _, _ in
             viewModel.settingsChanged()
         }
-        .onChange(of: viewModel.isGenerating) { _, isGenerating in
-            if isGenerating {
-                isDetailsExpanded = false
-            }
+        #if os(iOS)
+        .sensoryFeedback(trigger: viewModel.didCopy) { _, didCopy in
+            didCopy ? .success : nil
         }
+        #endif
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 10) {
-                Image(systemName: "text.bubble.fill")
-                    .font(.title2)
-                    .foregroundStyle(Color.accentColor)
-                    .accessibilityHidden(true)
+    // MARK: - Layouts
 
-                Text("eigooo")
-                    .font(.largeTitle.bold())
-            }
-
-            Text("日本語から英語へ。英文はそのまま添削。すべて端末の中で処理します。")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
-        .accessibilityElement(children: .combine)
+    // Measured height would shrink with the keyboard and swap the layout, dropping focus from the editor.
+    private var hasRoomForTwoPanes: Bool {
+        #if os(iOS)
+        verticalSizeClass != .compact
+        #else
+        true
+        #endif
     }
 
-    private var controls: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("モード")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-
-                Picker("モード", selection: $viewModel.modeSelection) {
-                    ForEach(WritingModeSelection.allCases) { mode in
-                        Text(mode.title).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .accessibilityLabel("変換モード")
-
-                if viewModel.modeSelection == .automatic,
-                   !viewModel.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text("自動判定: \(viewModel.previewMode.title)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("トーン")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-
-                Picker("トーン", selection: $viewModel.tone) {
-                    ForEach(WritingTone.allCases) { tone in
-                        Text(tone.title).tag(tone)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .accessibilityLabel("英文のトーン")
-            }
-        }
-        .padding(14)
-        .background(Color.platformCardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-
-    private var inputEditor: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Label("入力", systemImage: "square.and.pencil")
-                    .font(.headline)
-
+    private var wideLayout: some View {
+        VStack(spacing: 16) {
+            HStack(spacing: 16) {
+                modePicker
+                    .frame(maxWidth: 360, alignment: .leading)
                 Spacer()
-
-                Button {
-                    pasteFromClipboard()
-                } label: {
-                    Label("貼り付け", systemImage: "doc.on.clipboard")
-                }
-                .buttonStyle(.borderless)
-                .accessibilityHint("クリップボードの文章を入力欄に入れます")
+                toneMenu
             }
 
+            banners
+
+            HStack(spacing: 16) {
+                inputCard(showsAction: true)
+                ScrollView {
+                    ResultPanel(viewModel: viewModel, isDetailsExpanded: $isDetailsExpanded)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Theme.resultCard, in: cardShape)
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: 1_200)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var compactLayout: some View {
+        ScrollViewReader { scroll in
+            ScrollView {
+                VStack(spacing: 14) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack {
+                            title
+                            Spacer()
+                            toneMenu
+                        }
+                        VStack(alignment: .leading) {
+                            title
+                            toneMenu
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    modePicker
+                    banners
+
+                    inputCard(showsAction: false)
+                        .frame(height: 210)
+
+                    ResultPanel(viewModel: viewModel, isDetailsExpanded: $isDetailsExpanded)
+                        .background(Theme.resultCard, in: cardShape)
+                        .id(Self.resultID)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(maxWidth: 640)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                generateButton(fillsWidth: true)
+                    .frame(maxWidth: 608)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity)
+                    .background(Theme.canvas)
+            }
+            .onChange(of: viewModel.hasResult) { _, hasResult in
+                if hasResult {
+                    withAnimation { scroll.scrollTo(Self.resultID) }
+                }
+            }
+            .onChange(of: viewModel.errorMessage) { _, errorMessage in
+                if errorMessage != nil {
+                    withAnimation { scroll.scrollTo(Self.resultID) }
+                }
+            }
+        }
+    }
+
+    private var title: some View {
+        Text("eigooo")
+            .font(.system(.title2, design: .rounded, weight: .bold))
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    // MARK: - Controls
+
+    private var modePicker: some View {
+        Picker("変換モード", selection: $viewModel.modeSelection) {
+            ForEach(WritingModeSelection.allCases) { mode in
+                Text(mode.title).tag(mode)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .controlSize(.large)
+    }
+
+    private var toneMenu: some View {
+        Menu {
+            Picker("トーン", selection: $viewModel.tone) {
+                ForEach(WritingTone.allCases) { tone in
+                    Text(tone.title).tag(tone)
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label("トーン: \(viewModel.tone.title)", systemImage: "slider.horizontal.3")
+                .labelStyle(.titleAndIcon)
+                .font(.subheadline.weight(.medium))
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
+        #if os(macOS)
+        .fixedSize()
+        #endif
+        .accessibilityLabel("英文のトーン")
+        .accessibilityValue(viewModel.tone.title)
+    }
+
+    private func generateButton(fillsWidth: Bool) -> some View {
+        Button {
+            #if os(iOS)
+            isInputFocused = false
+            #endif
+            viewModel.generate()
+        } label: {
+            Text(viewModel.isGenerating ? "生成中…" : viewModel.actionTitle)
+        }
+        .buttonStyle(PrimaryButtonStyle(fillsWidth: fillsWidth))
+        .keyboardShortcut(.return, modifiers: .command)
+        .disabled(!viewModel.canGenerate || viewModel.isGenerating)
+        .help("⌘Return")
+        .accessibilityHint("入力した文章を変換または添削します")
+    }
+
+    // MARK: - Input
+
+    private var cardShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
+    }
+
+    private func inputCard(showsAction: Bool) -> some View {
+        VStack(spacing: 4) {
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $viewModel.input)
                     .focused($isInputFocused)
-                    .font(.body)
+                    .font(.title3)
+                    .lineSpacing(4)
                     .scrollContentBackground(.hidden)
-                    .padding(10)
-                    .frame(minHeight: 150)
                     .accessibilityLabel("変換または添削する文章")
 
                 if viewModel.input.isEmpty {
-                    Text("日本語の文章、または添削したい英文を貼り付けてください")
+                    Text("日本語、または添削したい英文を入力")
+                        .font(.title3)
                         .foregroundStyle(.tertiary)
-                        .padding(.horizontal, 15)
-                        .padding(.vertical, 18)
+                        .padding(.leading, 5)
+                        #if os(iOS)
+                        .padding(.top, 8)
+                        #endif
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
             }
-            .background(Color.platformCardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(isInputFocused ? Color.accentColor.opacity(0.65) : Color.secondary.opacity(0.18), lineWidth: 1)
-            }
 
-            HStack {
-                if viewModel.isInputTooLong {
-                    Text("\(InputValidator.maximumCharacters)文字以内に分けてください")
-                        .foregroundStyle(.red)
-                } else {
-                    Text("数文程度がおすすめです")
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer()
-
-                Text("\(viewModel.characterCount) / \(InputValidator.maximumCharacters)")
-                    .monospacedDigit()
-                    .foregroundStyle(viewModel.isInputTooLong ? .red : .secondary)
-            }
-            .font(.caption)
-        }
-    }
-
-    private var actionBar: some View {
-        HStack(spacing: 12) {
-            Button(role: .destructive) {
-                viewModel.clear()
-                isDetailsExpanded = false
-                isInputFocused = true
-            } label: {
-                Label("クリア", systemImage: "trash")
-            }
-            .buttonStyle(.bordered)
-            .keyboardShortcut(.delete, modifiers: [.command, .shift])
-            .disabled(viewModel.input.isEmpty && !viewModel.hasResult && !viewModel.isGenerating)
-            .accessibilityHint("入力と結果を消去します")
-
-            Spacer()
-
-            if viewModel.hasResult && !viewModel.isGenerating {
+            HStack(spacing: 14) {
                 Button {
-                    viewModel.generate()
+                    if let text = Clipboard.text {
+                        viewModel.input = text
+                    }
+                    isInputFocused = true
                 } label: {
-                    Label("再生成", systemImage: "arrow.clockwise")
+                    Label("貼り付け", systemImage: "doc.on.clipboard")
                 }
-                .buttonStyle(.bordered)
-                .keyboardShortcut("r", modifiers: [.command, .shift])
-                .disabled(!viewModel.canGenerate)
-            }
+                .accessibilityHint("クリップボードの文章を入力欄に入れます")
 
-            Button {
-                viewModel.generate()
-            } label: {
-                if viewModel.isGenerating {
-                    HStack(spacing: 8) {
-                        ProgressView()
-                            .controlSize(.small)
-                        Text("生成中")
-                    }
-                } else {
-                    Label("変換する", systemImage: "sparkles")
+                Button("クリア") {
+                    viewModel.clear()
+                    isInputFocused = true
+                }
+                .keyboardShortcut(.delete, modifiers: [.command, .shift])
+                .disabled(viewModel.input.isEmpty && !viewModel.hasResult && !viewModel.isGenerating)
+                .accessibilityHint("入力と結果を消去します")
+
+                Spacer(minLength: 0)
+
+                if !viewModel.input.isEmpty {
+                    Text("\(viewModel.characterCount) / \(InputValidator.maximumCharacters)")
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(viewModel.isInputTooLong ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                        .accessibilityLabel("\(InputValidator.maximumCharacters)文字中\(viewModel.characterCount)文字")
+                }
+
+                if showsAction {
+                    generateButton(fillsWidth: false)
                 }
             }
-            .buttonStyle(.borderedProminent)
-            .keyboardShortcut(.return, modifiers: .command)
-            .disabled(!viewModel.canGenerate || viewModel.isGenerating)
-            .accessibilityHint("入力した文章を変換または添削します")
+            .buttonStyle(QuietButtonStyle())
+            .padding(.leading, 5)
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 16)
+        .padding(.bottom, 10)
+        .background(Theme.card, in: cardShape)
+        .overlay {
+            cardShape.strokeBorder(Theme.hairline)
         }
     }
 
-    private var resultCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                Label("結果", systemImage: "text.quote")
-                    .font(.headline)
-
-                if let resultMode = viewModel.resultMode {
-                    Text(resultMode.title)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.secondary.opacity(0.12), in: Capsule())
-                }
-
-                Spacer()
-
-                Button {
-                    copyToClipboard(viewModel.result)
-                } label: {
-                    Label(viewModel.didCopy ? "コピー済み" : "コピー",
-                          systemImage: viewModel.didCopy ? "checkmark" : "doc.on.doc")
-                }
-                .buttonStyle(.bordered)
-                .keyboardShortcut("c", modifiers: [.command, .shift])
-                .disabled(!viewModel.hasResult || viewModel.isGenerating)
-                .accessibilityHint("結果の英文をクリップボードにコピーします")
-            }
-
-            Group {
-                if viewModel.hasResult {
-                    Text(viewModel.result)
-                        .font(.title3)
-                        .lineSpacing(4)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityLabel("結果: \(viewModel.result)")
-                } else if viewModel.isGenerating {
-                    HStack(spacing: 10) {
-                        ProgressView()
-                        Text("考えています…")
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    Text("変換結果がここに表示されます")
-                        .foregroundStyle(.tertiary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            .frame(minHeight: 72, alignment: .topLeading)
-
-            if viewModel.hasResult && !viewModel.isGenerating {
-                Divider()
-                detailsDisclosure
-            }
-        }
-        .padding(16)
-        .background(Color.platformCardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-
-    private var detailsDisclosure: some View {
-        DisclosureGroup(isExpanded: $isDetailsExpanded) {
-            VStack(alignment: .leading, spacing: 16) {
-                if viewModel.isLoadingDetails {
-                    HStack(spacing: 10) {
-                        ProgressView()
-                        Text("解説を作成しています…")
-                            .foregroundStyle(.secondary)
-                    }
-                } else if let detailsErrorMessage = viewModel.detailsErrorMessage {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(detailsErrorMessage)
-                            .foregroundStyle(.red)
-
-                        Button("もう一度試す") {
-                            viewModel.loadDetailsIfNeeded()
-                        }
-                        .buttonStyle(.bordered)
-                    }
-                } else if let details = viewModel.details {
-                    detailsContent(details)
-                }
-            }
-            .padding(.top, 12)
-        } label: {
-            Label("解説・代替表現", systemImage: "lightbulb")
-                .font(.subheadline.weight(.semibold))
-        }
-        .onChange(of: isDetailsExpanded) { _, isExpanded in
-            if isExpanded {
-                viewModel.loadDetailsIfNeeded()
-            }
-        }
-        .accessibilityHint("開くと日本語の解説と代替表現を生成します")
-    }
+    // MARK: - Banners
 
     @ViewBuilder
-    private func detailsContent(_ details: WritingDetails) -> some View {
-        if details.isEmpty {
-            Text("追加の解説はありません。")
-                .foregroundStyle(.secondary)
-        }
-
-        if !details.assessment.isEmpty {
-            detailSection(title: "評価", systemImage: "checkmark.seal") {
-                Text(details.assessment)
-                    .textSelection(.enabled)
-            }
-        }
-
-        if !details.explanations.isEmpty {
-            detailSection(title: "解説", systemImage: "text.book.closed") {
-                bulletList(details.explanations)
-            }
-        }
-
-        if !details.changes.isEmpty {
-            detailSection(title: "変更点", systemImage: "pencil.and.list.clipboard") {
-                bulletList(details.changes)
-            }
-        }
-
-        if !details.alternatives.isEmpty {
-            detailSection(title: "代替表現", systemImage: "arrow.triangle.branch") {
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(details.alternatives, id: \.self) { alternative in
-                        HStack(alignment: .top, spacing: 10) {
-                            Text(alternative)
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-
-                            Button {
-                                copyToClipboard(alternative)
-                            } label: {
-                                Image(systemName: "doc.on.doc")
-                            }
-                            .buttonStyle(.borderless)
-                            .accessibilityLabel("代替表現をコピー")
-                        }
-                        .padding(10)
-                        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    }
-                }
-            }
-        }
-    }
-
-    private func detailSection<Content: View>(
-        title: String,
-        systemImage: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label(title, systemImage: systemImage)
-                .font(.subheadline.weight(.semibold))
-
-            content()
-                .font(.body)
-        }
-    }
-
-    private func bulletList(_ items: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            ForEach(items, id: \.self) { item in
-                HStack(alignment: .top, spacing: 8) {
-                    Text("•")
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                    Text(item)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-        }
-    }
-
-    private func availabilityBanner(message: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
-                .accessibilityHidden(true)
-
+    private var banners: some View {
+        if case .unavailable(let message) = viewModel.availability {
             VStack(alignment: .leading, spacing: 6) {
-                Text("オンデバイスモデルを利用できません")
-                    .font(.headline)
+                Label("オンデバイスモデルを利用できません", systemImage: "exclamationmark.triangle.fill")
+                    .font(.subheadline.weight(.semibold))
                 Text(message)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                Button("再確認") {
+                    viewModel.refreshAvailability()
+                }
+                .buttonStyle(QuietButtonStyle())
             }
-
-            Spacer()
-
-            Button("再確認") {
-                viewModel.refreshAvailability()
-            }
-            .buttonStyle(.bordered)
+            .bannerBackground(.orange)
         }
-        .padding(14)
-        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .accessibilityElement(children: .combine)
-    }
 
-    private func errorBanner(message: String) -> some View {
-        Label(message, systemImage: "exclamationmark.circle.fill")
-            .font(.subheadline)
-            .foregroundStyle(.red)
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .accessibilityLabel("エラー: \(message)")
-    }
-
-    private func pasteFromClipboard() {
-        #if os(iOS)
-        if let text = UIPasteboard.general.string {
-            viewModel.input = text
+        if viewModel.isInputTooLong {
+            Label("\(InputValidator.maximumCharacters)文字以内に分けてください", systemImage: "scissors")
+                .font(.subheadline)
+                .bannerBackground(.red)
         }
-        #elseif os(macOS)
-        if let text = NSPasteboard.general.string(forType: .string) {
-            viewModel.input = text
-        }
-        #endif
-        isInputFocused = true
-    }
-
-    private func copyToClipboard(_ text: String) {
-        guard !text.isEmpty else { return }
-
-        #if os(iOS)
-        UIPasteboard.general.string = text
-        #elseif os(macOS)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-        #endif
-
-        viewModel.markCopied()
-    }
-}
-
-private extension Color {
-    static var platformBackground: Color {
-        #if os(iOS)
-        Color(uiColor: .systemGroupedBackground)
-        #else
-        Color(nsColor: .windowBackgroundColor)
-        #endif
-    }
-
-    static var platformCardBackground: Color {
-        #if os(iOS)
-        Color(uiColor: .secondarySystemGroupedBackground)
-        #else
-        Color(nsColor: .controlBackgroundColor)
-        #endif
     }
 }
 

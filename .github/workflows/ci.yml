@@ -150,3 +150,19 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             DEVELOPMENT_TEAM= \
             test
+
+      - name: Capture iOS Simulator screenshot
+        run: |
+          device='${{ steps.simulator.outputs.id }}'
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" .derivedData/ios/Build/Products/Debug-iphonesimulator/eigooo.app
+          xcrun simctl launch "$device" io.github.k-omotani.eigooo
+          sleep 15
+          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/eigooo-ios.png"
+
+      - name: Upload iOS Simulator screenshot
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/eigooo-ios.png
+          archive: false
+          if-no-files-found: error
