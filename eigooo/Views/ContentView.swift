@@ -90,12 +90,17 @@ struct ContentView: View {
         ScrollViewReader { scroll in
             ScrollView {
                 VStack(spacing: 14) {
-                    HStack {
-                        Text("eigooo")
-                            .font(.system(.title2, design: .rounded, weight: .bold))
-                            .accessibilityAddTraits(.isHeader)
-                        Spacer()
-                        toneMenu
+                    ViewThatFits(in: .horizontal) {
+                        HStack {
+                            title
+                            Spacer()
+                            toneMenu
+                        }
+                        VStack(alignment: .leading) {
+                            title
+                            toneMenu
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
                     modePicker
@@ -135,6 +140,12 @@ struct ContentView: View {
         }
     }
 
+    private var title: some View {
+        Text("eigooo")
+            .font(.system(.title2, design: .rounded, weight: .bold))
+            .accessibilityAddTraits(.isHeader)
+    }
+
     // MARK: - Controls
 
     private var modePicker: some View {
@@ -164,7 +175,9 @@ struct ContentView: View {
         .buttonStyle(.bordered)
         .buttonBorderShape(.capsule)
         .controlSize(.large)
+        #if os(macOS)
         .fixedSize()
+        #endif
         .accessibilityLabel("英文のトーン")
         .accessibilityValue(viewModel.tone.title)
     }
