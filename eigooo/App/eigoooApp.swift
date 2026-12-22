@@ -6,11 +6,11 @@ struct eigoooApp: App {
         WindowGroup {
             ContentView()
                 #if os(macOS)
-                .frame(minWidth: 560, minHeight: 640)
+                .frame(minWidth: 400, minHeight: 480)
                 #endif
         }
         #if os(macOS)
-        .defaultSize(width: 720, height: 820)
+        .defaultSize(width: 940, height: 580)
         .windowResizability(.contentMinSize)
         #endif
     }

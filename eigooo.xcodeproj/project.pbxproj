@@ -16,7 +16,11 @@
 		8AAC783DDE1CC1E024241113 /* ViewModels/WritingViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WritingViewModel.swift; sourceTree = "<group>"; };
 		FA5640122C8C716336A03964 /* ViewModels/WritingViewModel.swift */ = {isa = PBXBuildFile; fileRef = 8AAC783DDE1CC1E024241113 /* WritingViewModel.swift */; };
 		6F5083678AC5D3A34238E4A1 /* Views/ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		A1E0000000000000000000F1 /* Views/Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		A1E0000000000000000000F2 /* Views/ResultPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResultPanel.swift; sourceTree = "<group>"; };
 		77593201FDD40F7C40B6B030 /* Views/ContentView.swift */ = {isa = PBXBuildFile; fileRef = 6F5083678AC5D3A34238E4A1 /* ContentView.swift */; };
+		A1E0000000000000000000B1 /* Views/Theme.swift */ = {isa = PBXBuildFile; fileRef = A1E0000000000000000000F1 /* Theme.swift */; };
+		A1E0000000000000000000B2 /* Views/ResultPanel.swift */ = {isa = PBXBuildFile; fileRef = A1E0000000000000000000F2 /* ResultPanel.swift */; };
 		A790BB479B2477E3A634A1EB /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A6070B9CF28E71610AA267AE /* Assets.xcassets */ = {isa = PBXBuildFile; fileRef = A790BB479B2477E3A634A1EB /* Assets.xcassets */; };
 		CA66D2E3FB72647B835509E5 /* eigooo.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = eigooo.entitlements; sourceTree = "<group>"; };
@@ -61,6 +65,8 @@
 			isa = PBXGroup;
 			children = (
 				6F5083678AC5D3A34238E4A1 /* Views/ContentView.swift */,
+				A1E0000000000000000000F1 /* Views/Theme.swift */,
+				A1E0000000000000000000F2 /* Views/ResultPanel.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -123,6 +129,8 @@
 				807F8AC07CED9D4B63D118DF /* FoundationModelsEngine.swift in Sources */,
 				FA5640122C8C716336A03964 /* WritingViewModel.swift in Sources */,
 				77593201FDD40F7C40B6B030 /* ContentView.swift in Sources */,
+				A1E0000000000000000000B1 /* Theme.swift in Sources */,
+				A1E0000000000000000000B2 /* ResultPanel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -230,7 +238,7 @@
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UILaunchStoryboardName = "";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../Frameworks";
@@ -261,7 +269,7 @@
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UILaunchStoryboardName = "";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../Frameworks";

@@ -16,6 +16,7 @@ Paste a few sentences, get copy-ready English first, and expand the details only
   - `Cmd+Shift+R`: regenerate
   - `Cmd+Shift+Delete`: clear
 - Japanese error and model-availability messages
+- Side-by-side layout in wide windows, single-column layout on iPhone
 - Light and dark mode, Dynamic Type, VoiceOver labels, and text selection
 
 ## Requirements
@@ -37,7 +38,21 @@ The deployment target is iOS 26 / macOS 26 because the first implementation uses
 5. Choose **My Mac** or a connected iPhone as the run destination.
 6. Press `Cmd+R`.
 
-For an iPhone, the device may also need Developer Mode enabled and the developer certificate trusted in Settings.
+### Install on your own iPhone
+
+You need a Mac with Xcode and an iPhone that supports Apple Intelligence (iPhone 15 Pro, 15 Pro Max, or iPhone 16 and later) on iOS 26 or later. A free Apple Account is enough.
+
+1. On the iPhone, turn on Apple Intelligence in Settings and wait for the model download to finish.
+2. In Xcode, open **Settings > Accounts** and add your Apple Account.
+3. Open `eigooo.xcodeproj`, select the `eigooo` target, and under **Signing & Capabilities** choose your **Personal Team**. If Xcode says the bundle identifier is unavailable, change it to a unique one.
+4. Connect the iPhone by cable and tap **Trust** on the phone.
+5. On the iPhone, turn on **Settings > Privacy & Security > Developer Mode** and restart. The option appears after the phone has been connected to Xcode.
+6. Choose the iPhone as the run destination and press `Cmd+R`.
+7. If iOS reports an untrusted developer, trust your account in **Settings > General > VPN & Device Management**, then open the app again.
+
+With a free account the app stops opening after 7 days; connect the phone and press `Cmd+R` again to renew it. A paid Apple Developer Program membership removes the weekly renewal and allows distribution through TestFlight.
+
+The CI artifact is a macOS app and cannot be installed on an iPhone.
 
 ### Run the macOS app built by CI (no Xcode needed)
 
@@ -109,7 +124,6 @@ Current limitations:
 
 - Shortcut, share-sheet, and App Intents integrations are not implemented yet.
 - Input is limited to 1,200 characters to stay comfortably inside the on-device model's context window.
-- The app icon asset catalog is a placeholder without final artwork.
 - Model quality, latency, and guardrail behavior can vary by device and OS/model version.
 - There is no fallback bundled model yet. The `WritingEngine` boundary is in place so another local runtime can be added later if Foundation Models quality is insufficient.
 

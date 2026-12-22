@@ -45,6 +45,15 @@ final class WritingViewModel: ObservableObject {
         LanguageDetector.resolve(input: input, selection: modeSelection)
     }
 
+    /// Names what the primary action will do, following the detected mode once there is input.
+    var actionTitle: String {
+        guard !InputValidator.normalized(input).isEmpty else { return "変換する" }
+        switch previewMode {
+        case .compose: return "英語にする"
+        case .proofread: return "添削する"
+        }
+    }
+
     var hasResult: Bool {
         !result.isEmpty
     }
