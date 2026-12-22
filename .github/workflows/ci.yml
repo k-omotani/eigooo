@@ -73,12 +73,31 @@ jobs:
             DEVELOPMENT_TEAM= \
             build
 
-      # Without a signing team in CI, an ad-hoc signature is the only way to get an app that launches on Apple Silicon.
+      # macOS ties the Accessibility permission to the signing certificate, so a fixed one keeps it across updates.
+      # Pull requests from forks cannot read the secrets and fall back to an ad-hoc signature.
       - name: Sign and package macOS app
+        env:
+          SIGNING_P12_BASE64: ${{ secrets.MACOS_SIGNING_P12_BASE64 }}
+          SIGNING_P12_PASSWORD: ${{ secrets.MACOS_SIGNING_P12_PASSWORD }}
         run: |
           app=.derivedData/macos-release/Build/Products/Release/eigooo.app
-          codesign --force --deep --sign - --entitlements eigooo/eigooo.entitlements "$app"
+          identity=-
+          if [ -n "$SIGNING_P12_BASE64" ]; then
+            keychain="$RUNNER_TEMP/signing.keychain-db"
+            keychain_password="$(uuidgen)"
+            trap 'rm -f "$RUNNER_TEMP/signing.p12"; security delete-keychain "$keychain"' EXIT
+            base64 -D <<< "$SIGNING_P12_BASE64" > "$RUNNER_TEMP/signing.p12"
+            security create-keychain -p "$keychain_password" "$keychain"
+            security unlock-keychain -p "$keychain_password" "$keychain"
+            security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -P "$SIGNING_P12_PASSWORD" -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+            identity="eigooo Self-Signed"
+          else
+            echo "::warning::No signing certificate available; using an ad-hoc signature."
+          fi
+          codesign --force --deep ${keychain:+--keychain "$keychain"} --sign "$identity" --entitlements eigooo/eigooo.entitlements "$app"
           codesign --verify --deep --strict --verbose=2 "$app"
+          codesign --display --requirements - "$app"
           ditto -c -k --keepParent "$app" "$RUNNER_TEMP/eigooo-macos.zip"
 
       - name: Upload macOS app
