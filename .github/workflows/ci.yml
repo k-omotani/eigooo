@@ -208,6 +208,8 @@ jobs:
           security unlock-keychain -p "$keychain_password" "$keychain"
           security import "$p12" -k "$keychain" -P "$SIGNING_P12_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+          # codesign on macOS 26 ignores --keychain unless the keychain is also in the search list.
+          security list-keychains -d user -s "$keychain"
           codesign --force --deep --keychain "$keychain" --sign "eigooo Self-Signed" --entitlements eigooo/eigooo.entitlements "$app"
           codesign --verify --deep --strict --all-architectures --verbose=2 -R="$EXPECTED_REQUIREMENT" "$app"
           ditto -c -k --keepParent "$app" "$RUNNER_TEMP/eigooo-macos.zip"
