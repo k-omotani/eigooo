@@ -58,7 +58,7 @@ The CI artifact is a macOS app and cannot be installed on an iPhone.
 
 ### Run the macOS app built by CI (no Xcode needed)
 
-Each CI run uploads a self-signed Release build of the macOS app as the `eigooo-macos.zip` artifact.
+Each CI run on `main` uploads a self-signed Release build of the macOS app as the `eigooo-macos.zip` artifact.
 
 Download it from the latest successful run on `main`:
 
@@ -71,7 +71,7 @@ run_id=$(gh run list -R k-omotani/eigooo -w CI -b main -e push -s success -L 1 -
 
 `gh run download` extracts the zip, so `eigooo.app` appears in the current directory.
 
-Pull request runs upload the same artifact. Only run artifacts from `main` or from pull requests you wrote yourself: macOS does not check who issued the self-signed certificate.
+Every run, including pull requests, also uploads `eigooo-macos-adhoc.zip`. Only run it from pull requests you wrote yourself: an ad-hoc signature does not identify who built the app, and the Accessibility permission does not carry over to it.
 
 If you download `eigooo-macos.zip` from the Actions page in a browser instead, unzip it and remove the quarantine attribute before opening. The app is self-signed, not notarized, so Gatekeeper blocks a browser-downloaded copy:
 
@@ -92,7 +92,7 @@ Without the permission, eigooo converts the clipboard text instead, so `Cmd+C` t
 
 If you granted the permission while eigooo was running, quit and reopen it once.
 
-CI signs every build with the same self-signed certificate, so the permission survives updates. The certificate lives in the repository secrets `MACOS_SIGNING_P12_BASE64` and `MACOS_SIGNING_P12_PASSWORD`. If they are replaced, or a build falls back to an ad-hoc signature, remove eigooo from the Accessibility list and add it again.
+CI signs every `main` build with the same self-signed certificate, so the permission survives updates. The certificate lives in the `release` environment, which only `main` can use, and CI fails if a different one is used. To replace it, update both secrets and the expected fingerprint in `ci.yml`, then remove eigooo from the Accessibility list and add it again.
 
 `Cmd+J` overrides the same shortcut in other apps, such as the panel toggle in VS Code. Turn it off with **File > ⌘J で選択した文章を変換**.
 

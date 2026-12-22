@@ -73,37 +73,18 @@ jobs:
             DEVELOPMENT_TEAM= \
             build
 
-      # macOS ties the Accessibility permission to the signing certificate, so a fixed one keeps it across updates.
-      # Pull requests from forks cannot read the secrets and fall back to an ad-hoc signature.
-      - name: Sign and package macOS app
-        env:
-          SIGNING_P12_BASE64: ${{ secrets.MACOS_SIGNING_P12_BASE64 }}
-          SIGNING_P12_PASSWORD: ${{ secrets.MACOS_SIGNING_P12_PASSWORD }}
+      # Never launched as the installed copy: main builds are signed again with the fixed certificate below.
+      - name: Package macOS app with an ad-hoc signature
         run: |
           app=.derivedData/macos-release/Build/Products/Release/eigooo.app
-          identity=-
-          if [ -n "$SIGNING_P12_BASE64" ]; then
-            keychain="$RUNNER_TEMP/signing.keychain-db"
-            keychain_password="$(uuidgen)"
-            trap 'rm -f "$RUNNER_TEMP/signing.p12"; security delete-keychain "$keychain"' EXIT
-            base64 -D <<< "$SIGNING_P12_BASE64" > "$RUNNER_TEMP/signing.p12"
-            security create-keychain -p "$keychain_password" "$keychain"
-            security unlock-keychain -p "$keychain_password" "$keychain"
-            security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -P "$SIGNING_P12_PASSWORD" -T /usr/bin/codesign
-            security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
-            identity="eigooo Self-Signed"
-          else
-            echo "::warning::No signing certificate available; using an ad-hoc signature."
-          fi
-          codesign --force --deep ${keychain:+--keychain "$keychain"} --sign "$identity" --entitlements eigooo/eigooo.entitlements "$app"
+          codesign --force --deep --sign - --entitlements eigooo/eigooo.entitlements "$app"
           codesign --verify --deep --strict --verbose=2 "$app"
-          codesign --display --requirements - "$app"
-          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/eigooo-macos.zip"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/eigooo-macos-adhoc.zip"
 
-      - name: Upload macOS app
+      - name: Upload ad-hoc signed macOS app
         uses: actions/upload-artifact@v7
         with:
-          path: ${{ runner.temp }}/eigooo-macos.zip
+          path: ${{ runner.temp }}/eigooo-macos-adhoc.zip
           archive: false
           if-no-files-found: error
 
@@ -183,5 +164,57 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           path: ${{ runner.temp }}/eigooo-ios.png
+          archive: false
+          if-no-files-found: error
+
+  # A separate runner keeps the certificate away from code that the build and tests execute.
+  # The release environment only hands its secrets to main.
+  sign-macos:
+    name: Sign macOS app
+    needs: build-and-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: macos-26-intel
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      actions: read
+      contents: read
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Download ad-hoc signed app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" -n eigooo-macos-adhoc.zip -D "$RUNNER_TEMP/app"
+
+      # macOS ties the Accessibility permission to this requirement, so a different certificate must fail the build.
+      - name: Sign with the fixed certificate
+        env:
+          SIGNING_P12_BASE64: ${{ secrets.MACOS_SIGNING_P12_BASE64 }}
+          SIGNING_P12_PASSWORD: ${{ secrets.MACOS_SIGNING_P12_PASSWORD }}
+          EXPECTED_REQUIREMENT: identifier "io.github.k-omotani.eigooo" and certificate leaf = H"cebf3f7ec8c725b801b39d0ffa8508e0f9652174"
+        run: |
+          app="$RUNNER_TEMP/app/eigooo.app"
+          p12="$RUNNER_TEMP/signing.p12"
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password="$(uuidgen)"
+          : "${SIGNING_P12_BASE64:?signing certificate is missing}"
+          : "${SIGNING_P12_PASSWORD:?signing certificate password is missing}"
+          trap 'rm -f "$p12"; security delete-keychain "$keychain"' EXIT
+          base64 -D <<< "$SIGNING_P12_BASE64" > "$p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$p12" -k "$keychain" -P "$SIGNING_P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+          codesign --force --deep --keychain "$keychain" --sign "eigooo Self-Signed" --entitlements eigooo/eigooo.entitlements "$app"
+          codesign --verify --deep --strict --all-architectures --verbose=2 -R="$EXPECTED_REQUIREMENT" "$app"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/eigooo-macos.zip"
+
+      - name: Upload macOS app
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/eigooo-macos.zip
           archive: false
           if-no-files-found: error
