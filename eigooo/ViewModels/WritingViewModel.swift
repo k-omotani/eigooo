@@ -237,7 +237,7 @@ final class WritingViewModel: ObservableObject {
 
     func clearHistory() {
         history.clear()
-        historyEntries = []
+        historyEntries = history.load()
     }
 
     func markCopied() {
