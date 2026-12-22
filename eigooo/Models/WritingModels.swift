@@ -16,7 +16,7 @@ enum WritingModeSelection: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-enum ResolvedWritingMode: String, Equatable, Sendable {
+enum ResolvedWritingMode: String, Codable, Equatable, Sendable {
     case compose
     case proofread
 
@@ -28,7 +28,7 @@ enum ResolvedWritingMode: String, Equatable, Sendable {
     }
 }
 
-enum WritingTone: String, CaseIterable, Identifiable, Sendable {
+enum WritingTone: String, Codable, CaseIterable, Identifiable, Sendable {
     case standard
     case polite
     case casual

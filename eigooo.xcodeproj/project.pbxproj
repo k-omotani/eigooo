@@ -12,7 +12,11 @@
 		C5409DE8D349820059C66877 /* Services/WritingEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WritingEngine.swift; sourceTree = "<group>"; };
 		BE8383939EB5D57BFE42E656 /* Services/WritingEngine.swift */ = {isa = PBXBuildFile; fileRef = C5409DE8D349820059C66877 /* WritingEngine.swift */; };
 		C164C0C04201F1C833471C3A /* Services/FoundationModelsEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoundationModelsEngine.swift; sourceTree = "<group>"; };
+		A1E0000000000000000000F3 /* Services/HistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryStore.swift; sourceTree = "<group>"; };
+		A1E0000000000000000000F4 /* Services/QuickCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickCapture.swift; sourceTree = "<group>"; };
 		807F8AC07CED9D4B63D118DF /* Services/FoundationModelsEngine.swift */ = {isa = PBXBuildFile; fileRef = C164C0C04201F1C833471C3A /* FoundationModelsEngine.swift */; };
+		A1E0000000000000000000B3 /* Services/HistoryStore.swift */ = {isa = PBXBuildFile; fileRef = A1E0000000000000000000F3 /* HistoryStore.swift */; };
+		A1E0000000000000000000B4 /* Services/QuickCapture.swift */ = {isa = PBXBuildFile; fileRef = A1E0000000000000000000F4 /* QuickCapture.swift */; };
 		8AAC783DDE1CC1E024241113 /* ViewModels/WritingViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WritingViewModel.swift; sourceTree = "<group>"; };
 		FA5640122C8C716336A03964 /* ViewModels/WritingViewModel.swift */ = {isa = PBXBuildFile; fileRef = 8AAC783DDE1CC1E024241113 /* WritingViewModel.swift */; };
 		6F5083678AC5D3A34238E4A1 /* Views/ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
@@ -49,6 +53,8 @@
 			children = (
 				C5409DE8D349820059C66877 /* Services/WritingEngine.swift */,
 				C164C0C04201F1C833471C3A /* Services/FoundationModelsEngine.swift */,
+				A1E0000000000000000000F3 /* Services/HistoryStore.swift */,
+				A1E0000000000000000000F4 /* Services/QuickCapture.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -127,6 +133,8 @@
 				31372D7D1E3DE41C60C23E99 /* WritingModels.swift in Sources */,
 				BE8383939EB5D57BFE42E656 /* WritingEngine.swift in Sources */,
 				807F8AC07CED9D4B63D118DF /* FoundationModelsEngine.swift in Sources */,
+				A1E0000000000000000000B3 /* HistoryStore.swift in Sources */,
+				A1E0000000000000000000B4 /* QuickCapture.swift in Sources */,
 				FA5640122C8C716336A03964 /* WritingViewModel.swift in Sources */,
 				77593201FDD40F7C40B6B030 /* ContentView.swift in Sources */,
 				A1E0000000000000000000B1 /* Theme.swift in Sources */,

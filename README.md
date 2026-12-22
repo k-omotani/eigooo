@@ -9,6 +9,8 @@ Paste a few sentences, get copy-ready English first, and expand the details only
 - Automatic mode detection, plus manual Japanese → English and English proofreading modes
 - Standard, polite, and casual tones for workplace chat
 - Streaming result with one-tap copy
+- Cmd+J on macOS: select text in any app and press it to convert the selection
+- The last 10 results, kept on the device and cleared with one action
 - Folded Japanese explanations, alternatives, and proofreading changes, generated only when expanded
 - Clear, regenerate, paste, and keyboard shortcuts
   - `Cmd+Return`: convert
@@ -79,6 +81,19 @@ xattr -dr com.apple.quarantine eigooo.app
 open eigooo.app
 ```
 
+### Convert selected text with Cmd+J (macOS)
+
+While eigooo is running, select text in any app and press `Cmd+J`. eigooo comes to the front and converts it.
+
+1. Press `Cmd+J` once. macOS asks for the Accessibility permission, which eigooo needs to copy the selection.
+2. Turn on eigooo in **System Settings > Privacy & Security > Accessibility**.
+
+Without the permission, eigooo converts the clipboard text instead, so `Cmd+C` then `Cmd+J` works.
+
+The CI build is ad-hoc signed, so macOS treats each new version as a different app. After updating, remove eigooo from the Accessibility list and add it again.
+
+`Cmd+J` overrides the same shortcut in other apps, such as the panel toggle in VS Code. Turn it off with **File > ⌘J で選択した文章を変換**.
+
 `project.yml` is included as an XcodeGen source of truth. If you use XcodeGen, regenerate the project with:
 
 ```sh
@@ -97,7 +112,8 @@ GitHub Actions also builds and tests the app without code signing on a macOS 26 
 
 - No network requests
 - No analytics
-- No saved input or output history
+- The last 10 inputs and results are stored only on the device, unencrypted in the app's preferences; **履歴 > 履歴をすべて消去** deletes them
+- Cmd+J reads the selection by copying it, then restores your previous clipboard
 - No account or API key
 - Input is sent only to Apple's on-device Foundation Models framework
 
