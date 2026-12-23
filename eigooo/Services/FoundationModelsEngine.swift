@@ -2,6 +2,9 @@ import Foundation
 import FoundationModels
 
 struct FoundationModelsEngine: WritingEngine {
+    private static let wordsPerRequest = 6
+    private static let maximumReasons = 6
+
     private let model: SystemLanguageModel
 
     init() {
@@ -73,31 +76,146 @@ struct FoundationModelsEngine: WritingEngine {
         }
     }
 
-    func details(for request: WritingRequest, result: String) async throws -> WritingDetails {
-        try ensureAvailable()
-
-        let session = LanguageModelSession(
-            model: model,
-            instructions: PromptBuilder.detailsInstructions(for: request)
-        )
-        let options = GenerationOptions(
-            sampling: .greedy,
-            temperature: 0.1,
-            maximumResponseTokens: 700
-        )
-
+    func japaneseTranslation(of english: String) async throws -> String {
         do {
+            try ensureAvailable()
+            let session = LanguageModelSession(model: model, instructions: PromptBuilder.translationInstructions)
             let response = try await session.respond(
-                to: PromptBuilder.detailsPrompt(for: request, result: result),
-                generating: GeneratedWritingDetails.self,
-                options: options
+                to: PromptBuilder.englishPrompt(english),
+                options: GenerationOptions(
+                    sampling: .greedy,
+                    maximumResponseTokens: maximumResultTokens(for: english)
+                )
             )
-            return response.content.cleaned(excludingAlternative: result)
+            let translation = cleanedResult(response.content)
+            guard LanguageDetector.containsJapanese(translation) else {
+                throw WritingEngineError.generationFailed
+            }
+            return translation
         } catch is CancellationError {
             throw CancellationError()
         } catch {
             throw mapError(error)
         }
+    }
+
+    func streamDetails(
+        for request: WritingRequest,
+        result: String,
+        translation: String?
+    ) -> AsyncThrowingStream<WritingDetails, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    try ensureAvailable()
+                    var details = WritingDetails()
+
+                    if request.mode == .proofread {
+                        let corrections = Correction.between(request.input, and: result)
+                        details.corrections = corrections
+                        continuation.yield(details)
+                        details.corrections = await addingReasons(
+                            to: corrections, original: request.input, corrected: result
+                        )
+                        try Task.checkCancellation()
+                        continuation.yield(details)
+                    }
+
+                    let alternatives = try await generate(
+                        GeneratedAlternatives.self,
+                        instructions: PromptBuilder.alternativesInstructions,
+                        prompt: PromptBuilder.englishPrompt(result),
+                        maximumTokens: 3 * maximumResultTokens(for: result)
+                    )
+                    details.alternatives = alternatives.phrasings
+                    continuation.yield(details)
+
+                    let japanese: String
+                    if request.mode == .compose {
+                        japanese = request.input
+                    } else if let translation {
+                        japanese = translation
+                    } else {
+                        japanese = try await japaneseTranslation(of: result)
+                    }
+                    let phrases = try await generate(
+                        GeneratedPhrases.self,
+                        instructions: PromptBuilder.phrasesInstructions,
+                        prompt: PromptBuilder.englishPrompt(result),
+                        maximumTokens: 150
+                    )
+                    let words = Vocabulary.terms(in: result, phrases: phrases.phrases)
+                    var notes: [WordNote] = []
+                    // Asking for a long list at once makes the model lose the output format.
+                    for start in stride(from: 0, to: words.count, by: Self.wordsPerRequest) {
+                        let generated = try await generate(
+                            GeneratedWordNotes.self,
+                            instructions: PromptBuilder.wordNotesInstructions,
+                            prompt: PromptBuilder.wordNotesPrompt(
+                                english: result,
+                                japanese: japanese,
+                                words: Array(words[start..<min(start + Self.wordsPerRequest, words.count)])
+                            ),
+                            maximumTokens: 500
+                        )
+                        notes += generated.words.map(\.wordNote)
+                        details.words = WordNote.cleaned(notes, for: result)
+                        continuation.yield(details)
+                    }
+                    continuation.finish()
+                } catch is CancellationError {
+                    continuation.finish(throwing: CancellationError())
+                } catch {
+                    continuation.finish(throwing: mapError(error))
+                }
+            }
+
+            continuation.onTermination = { _ in
+                task.cancel()
+            }
+        }
+    }
+
+    /// Returns the corrections unchanged when reasons cannot be generated, since they are useful without them.
+    private func addingReasons(
+        to corrections: [Correction],
+        original: String,
+        corrected: String
+    ) async -> [Correction] {
+        let explained = corrections.prefix(Self.maximumReasons)
+        guard !explained.isEmpty,
+              let generated = try? await generate(
+                  GeneratedReasons.self,
+                  instructions: PromptBuilder.reasonsInstructions,
+                  prompt: PromptBuilder.reasonsPrompt(
+                      for: Array(explained), original: original, corrected: corrected
+                  ),
+                  maximumTokens: 500
+              ),
+              generated.japaneseReasons.count == explained.count
+        else {
+            return corrections
+        }
+
+        var corrections = corrections
+        for (index, reason) in generated.japaneseReasons.enumerated()
+        where LanguageDetector.containsJapanese(reason) {
+            corrections[index].reason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return corrections
+    }
+
+    private func generate<Content: Generable>(
+        _ type: Content.Type,
+        instructions: String,
+        prompt: String,
+        maximumTokens: Int
+    ) async throws -> Content {
+        try await LanguageModelSession(model: model, instructions: instructions).respond(
+            to: prompt,
+            generating: type,
+            options: GenerationOptions(sampling: .greedy, maximumResponseTokens: maximumTokens)
+        ).content
     }
 
     private func ensureAvailable() throws {
@@ -148,37 +266,55 @@ struct FoundationModelsEngine: WritingEngine {
     }
 }
 
-@Generable(description: "Concise Japanese explanation details for an English writing result")
-struct GeneratedWritingDetails {
-    @Guide(description: "A one-sentence assessment in Japanese. For proofreading, state whether the original was already natural or needed correction.")
-    var assessment: String
+@Generable
+struct GeneratedReasons {
+    @Guide(description: "番号順に、直した理由。それぞれ日本語の短い一文", .maximumCount(6))
+    var japaneseReasons: [String]
+}
 
-    @Guide(description: "Short explanations in Japanese about useful English word choices or nuance.", .maximumCount(3))
-    var explanations: [String]
+@Generable
+struct GeneratedPhrases {
+    @Guide(description: "Phrasal verbs and idioms, in the form used in the text", .maximumCount(6))
+    var phrases: [String]
+}
 
-    @Guide(description: "Complete alternative English phrasings suitable for workplace chat.", .maximumCount(2))
-    var alternatives: [String]
+@Generable
+struct GeneratedWordNotes {
+    @Guide(description: "文に出てくる順", .maximumCount(6))
+    var words: [GeneratedWordNote]
+}
 
-    @Guide(description: "Important proofreading changes and reasons, written in Japanese. Empty for translation unless a change is essential to explain.", .maximumCount(5))
-    var changes: [String]
+@Generable
+struct GeneratedWordNote {
+    @Guide(description: "英文からそのまま抜き出した単語または熟語")
+    var term: String
 
-    func cleaned(excludingAlternative result: String) -> WritingDetails {
-        WritingDetails(
-            assessment: assessment.trimmingCharacters(in: .whitespacesAndNewlines),
-            explanations: cleanedList(explanations),
-            alternatives: cleanedList(alternatives).filter { $0 != result },
-            changes: cleanedList(changes)
-        )
+    @Guide(description: "この文での意味。日本語の訳語だけを書く")
+    var japaneseMeaning: String
+
+    @Guide(description: "使い方やニュアンスの説明。日本語の一文")
+    var japaneseNote: String
+
+    var wordNote: WordNote {
+        WordNote(term: term, meaning: japaneseMeaning, note: japaneseNote)
     }
+}
 
-    private func cleanedList(_ values: [String]) -> [String] {
-        var seen = Set<String>()
-        return values.compactMap { value in
-            let cleaned = value.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !cleaned.isEmpty, seen.insert(cleaned).inserted else {
-                return nil
-            }
-            return cleaned
+@Generable
+struct GeneratedAlternatives {
+    @Guide(description: "To a close teammate: relaxed and short, with contractions")
+    var casual: String
+
+    @Guide(description: "To a coworker: friendly, clear, and professional")
+    var standard: String
+
+    @Guide(description: "To a client or an executive: courteous and considerate in plain modern English, without contractions")
+    var polite: String
+
+    var phrasings: [AlternativePhrasing] {
+        [(WritingTone.casual, casual), (.standard, standard), (.polite, polite)].compactMap { tone, text in
+            let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.isEmpty ? nil : AlternativePhrasing(tone: tone, text: text)
         }
     }
 }

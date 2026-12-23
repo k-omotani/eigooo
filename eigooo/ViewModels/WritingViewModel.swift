@@ -11,6 +11,10 @@ final class WritingViewModel: ObservableObject {
     @Published private(set) var result = ""
     @Published private(set) var resultMode: ResolvedWritingMode?
     @Published private(set) var isGenerating = false
+    /// What the proofread English says in Japanese. Stays nil when translating from Japanese.
+    @Published private(set) var translation: String?
+    @Published private(set) var isLoadingTranslation = false
+    @Published private(set) var didTranslationFail = false
     @Published private(set) var details: WritingDetails?
     @Published private(set) var isLoadingDetails = false
     @Published private(set) var detailsErrorMessage: String?
@@ -22,6 +26,7 @@ final class WritingViewModel: ObservableObject {
     private let engine: any WritingEngine
     private let history: HistoryStore
     private var generationTask: Task<Void, Never>?
+    private var translationTask: Task<Void, Never>?
     private var detailsTask: Task<Void, Never>?
     private var copyFeedbackTask: Task<Void, Never>?
     private var activeRequest: WritingRequest?
@@ -82,6 +87,7 @@ final class WritingViewModel: ObservableObject {
         generationTask?.cancel()
         detailsTask?.cancel()
         detailsTask = nil
+        resetTranslation()
         refreshAvailability()
 
         let normalizedInput: String
@@ -151,12 +157,41 @@ final class WritingViewModel: ObservableObject {
             if activeRequestID == requestID {
                 isGenerating = false
                 generationTask = nil
+                if errorMessage == nil {
+                    loadTranslationIfNeeded()
+                }
             }
         }
     }
 
+    func loadTranslationIfNeeded() {
+        guard resultMode == .proofread,
+              translation == nil,
+              !isLoadingTranslation,
+              !isGenerating,
+              hasResult,
+              let requestID = activeRequestID
+        else {
+            return
+        }
+
+        let completedResult = result
+        isLoadingTranslation = true
+        didTranslationFail = false
+
+        translationTask = Task { [weak self] in
+            guard let self else { return }
+            let loaded = try? await engine.japaneseTranslation(of: completedResult)
+            guard !Task.isCancelled, activeRequestID == requestID else { return }
+            translation = loaded
+            didTranslationFail = loaded == nil
+            isLoadingTranslation = false
+            translationTask = nil
+        }
+    }
+
     func loadDetailsIfNeeded() {
-        guard details == nil,
+        guard details == nil || detailsErrorMessage != nil,
               !isLoadingDetails,
               !isGenerating,
               hasResult,
@@ -168,15 +203,21 @@ final class WritingViewModel: ObservableObject {
 
         let completedResult = result
         isLoadingDetails = true
+        details = nil
         detailsErrorMessage = nil
 
         detailsTask = Task { [weak self] in
             guard let self else { return }
 
             do {
-                let loadedDetails = try await engine.details(for: request, result: completedResult)
-                guard activeRequestID == requestID, result == completedResult else { return }
-                details = loadedDetails
+                let stream = engine.streamDetails(
+                    for: request, result: completedResult, translation: translation
+                )
+                for try await loadedDetails in stream {
+                    try Task.checkCancellation()
+                    guard activeRequestID == requestID, result == completedResult else { return }
+                    details = loadedDetails
+                }
             } catch is CancellationError {
                 // Editing or regenerating invalidated these details.
             } catch {
@@ -195,6 +236,7 @@ final class WritingViewModel: ObservableObject {
         generationTask?.cancel()
         detailsTask?.cancel()
         copyFeedbackTask?.cancel()
+        resetTranslation()
         generationTask = nil
         detailsTask = nil
         copyFeedbackTask = nil
@@ -233,6 +275,7 @@ final class WritingViewModel: ObservableObject {
         activeRequestID = UUID()
         result = entry.result
         resultMode = entry.mode
+        loadTranslationIfNeeded()
     }
 
     func clearHistory() {
@@ -248,6 +291,14 @@ final class WritingViewModel: ObservableObject {
             guard !Task.isCancelled else { return }
             self?.didCopy = false
         }
+    }
+
+    private func resetTranslation() {
+        translationTask?.cancel()
+        translationTask = nil
+        translation = nil
+        isLoadingTranslation = false
+        didTranslationFail = false
     }
 
     private func invalidateStaleWork() {
@@ -270,6 +321,7 @@ final class WritingViewModel: ObservableObject {
 
         generationTask?.cancel()
         detailsTask?.cancel()
+        resetTranslation()
         generationTask = nil
         detailsTask = nil
         self.activeRequest = nil

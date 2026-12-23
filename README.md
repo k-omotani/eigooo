@@ -2,7 +2,7 @@
 
 A lightweight personal app for Japanese-to-English writing and English proofreading on iPhone and macOS.
 
-Paste a few sentences, get copy-ready English first, and expand the details only when you want a Japanese explanation, alternatives, or proofreading changes. Inference runs entirely on-device with Apple Foundation Models; the app has no server communication, analytics, or input history.
+Paste a few sentences, get copy-ready English first, and expand the details only when you want corrections explained, other phrasings, or word meanings. Inference runs entirely on-device with Apple Foundation Models; the app has no server communication, analytics, or input history.
 
 ## Features
 
@@ -11,7 +11,11 @@ Paste a few sentences, get copy-ready English first, and expand the details only
 - Streaming result with one-tap copy
 - Cmd+J on macOS: select text in any app and press it to convert the selection
 - The last 10 results, kept on the device and cleared with one action
-- Folded Japanese explanations, alternatives, and proofreading changes, generated only when expanded
+- Japanese translation below every proofreading result
+- Folded details, generated only when expanded
+  - What proofreading changed, with a reason for each change in Japanese
+  - Three other phrasings: casual, standard, and polite
+  - Meaning and usage of the words and phrases, in Japanese (up to 18 words)
 - Clear, regenerate, paste, and keyboard shortcuts
   - `Cmd+Return`: convert
   - `Cmd+Shift+C`: copy result

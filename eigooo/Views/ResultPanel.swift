@@ -24,6 +24,7 @@ struct ResultPanel: View {
                     .accessibilityLabel("結果: \(viewModel.result)")
 
                 if !viewModel.isGenerating {
+                    translationSection
                     actions
                     Divider()
                     detailsSection
@@ -46,6 +47,26 @@ struct ResultPanel: View {
         .onChange(of: isDetailsExpanded) { _, isExpanded in
             if isExpanded {
                 viewModel.loadDetailsIfNeeded()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var translationSection: some View {
+        if let translation = viewModel.translation {
+            section("日本語訳") {
+                paragraph(translation)
+            }
+        } else if viewModel.isLoadingTranslation {
+            loadingLabel("日本語訳を作成しています…")
+        } else if viewModel.didTranslationFail {
+            HStack(spacing: 12) {
+                Text("日本語訳を作れませんでした。")
+                    .foregroundStyle(.secondary)
+                Button("もう一度試す") {
+                    viewModel.loadTranslationIfNeeded()
+                }
+                .buttonStyle(QuietButtonStyle())
             }
         }
     }
@@ -91,9 +112,12 @@ struct ResultPanel: View {
             }
             .buttonStyle(QuietButtonStyle())
             .accessibilityValue(isDetailsExpanded ? "開いています" : "閉じています")
-            .accessibilityHint("開くと日本語の解説と代替表現を生成します")
+            .accessibilityHint("開くと、単語の意味と解説、カジュアルさの違う3つの言い方を生成します")
 
             if isDetailsExpanded {
+                if let details = viewModel.details {
+                    detailsContent(details)
+                }
                 if viewModel.isLoadingDetails {
                     loadingLabel("解説を作成しています…")
                 } else if let message = viewModel.detailsErrorMessage {
@@ -103,8 +127,6 @@ struct ResultPanel: View {
                         viewModel.loadDetailsIfNeeded()
                     }
                     .buttonStyle(QuietButtonStyle())
-                } else if let details = viewModel.details {
-                    detailsContent(details)
                 }
             }
         }
@@ -112,44 +134,62 @@ struct ResultPanel: View {
 
     @ViewBuilder
     private func detailsContent(_ details: WritingDetails) -> some View {
-        if details.isEmpty {
+        if details.isEmpty, !viewModel.isLoadingDetails, viewModel.detailsErrorMessage == nil {
             Text("追加の解説はありません。")
                 .foregroundStyle(.secondary)
         }
 
-        if !details.assessment.isEmpty {
-            paragraph(details.assessment)
-        }
-
-        if !details.changes.isEmpty {
+        if let corrections = details.corrections {
             section("直したところ") {
-                ForEach(details.changes, id: \.self, content: paragraph)
-            }
-        }
-
-        if !details.explanations.isEmpty {
-            section("ポイント") {
-                ForEach(details.explanations, id: \.self, content: paragraph)
+                if corrections.isEmpty {
+                    paragraph("直すところはありませんでした。")
+                }
+                ForEach(Array(corrections.enumerated()), id: \.offset) { _, correction in
+                    VStack(alignment: .leading, spacing: 2) {
+                        paragraph("\(correction.original) → \(correction.corrected)")
+                        note(correction.reason)
+                    }
+                }
             }
         }
 
         if !details.alternatives.isEmpty {
             section("別の言い方") {
-                ForEach(details.alternatives, id: \.self) { alternative in
+                ForEach(details.alternatives, id: \.tone) { alternative in
                     HStack(alignment: .center, spacing: 8) {
-                        paragraph(alternative)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(alternative.tone.title)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            paragraph(alternative.text)
+                        }
                         Button {
-                            copy(alternative)
+                            copy(alternative.text)
                         } label: {
                             Image(systemName: "doc.on.doc")
                         }
                         .buttonStyle(QuietButtonStyle())
-                        .accessibilityLabel("この言い方をコピー")
+                        .accessibilityLabel("\(alternative.tone.title)の言い方をコピー")
                     }
                     .padding(.leading, 12)
                     .padding(.trailing, 6)
                     .padding(.vertical, 8)
                     .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+            }
+        }
+
+        if !details.words.isEmpty {
+            section("単語と熟語") {
+                ForEach(details.words, id: \.term) { word in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(word.term)
+                                .fontWeight(.semibold)
+                            paragraph(word.meaning)
+                        }
+                        note(word.note)
+                    }
                 }
             }
         }
@@ -171,6 +211,15 @@ struct ResultPanel: View {
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func note(_ text: String) -> some View {
+        if !text.isEmpty {
+            paragraph(text)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
     }
 
     private func loadingLabel(_ text: String) -> some View {
