@@ -322,7 +322,7 @@ struct ContentView: View {
 
     #if os(macOS)
     private static var focusedEditor: NSTextView? {
-        NSApp.windows.lazy.compactMap { $0.firstResponder as? NSTextView }.first { $0.isEditable }
+        NSApp.windows.lazy.compactMap { $0.firstResponder as? NSTextView }.first { $0.isEditable && !$0.isFieldEditor }
     }
     #endif
 

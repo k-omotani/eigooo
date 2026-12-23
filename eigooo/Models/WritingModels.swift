@@ -156,12 +156,13 @@ struct WordNote: Equatable, Sendable {
                 .trimmingCharacters(in: .whitespacesAndNewlines)
 
             // Phrasal verbs can be split in the text ("rolled it back"), so each word is looked up on its own.
-            let positions = Vocabulary.tokens(in: term).map { textWords.firstIndex(of: $0) }
+            let termWords = Vocabulary.tokens(in: term)
+            let positions = termWords.map { textWords.firstIndex(of: $0) }
             guard let position = positions.first ?? nil,
                   !positions.contains(nil),
                   term.contains(where: \.isLetter),
                   LanguageDetector.containsJapanese(meaning),
-                  seen.insert(term.lowercased()).inserted
+                  seen.insert(termWords.joined(separator: " ")).inserted
             else {
                 return nil
             }

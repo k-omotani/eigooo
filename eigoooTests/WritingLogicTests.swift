@@ -318,7 +318,8 @@ final class WritingLogicTests: XCTestCase {
     func testQuotationMarksAreNotPartOfWords() {
         XCTAssertEqual(Vocabulary.words(in: "Update 'report' and let's go"), ["Update", "report", "let's", "go"])
         let notes = [WordNote(term: "report", meaning: "報告書", note: "")]
-        XCTAssertEqual(WordNote.cleaned(notes, for: "Please update 'report' today."), notes)
+        let quoted = [WordNote(term: "'report'", meaning: "報告書", note: "")]
+        XCTAssertEqual(WordNote.cleaned(notes + quoted, for: "Please update 'report' today."), notes)
     }
 
     func testVocabularyLimitIncludesPhrases() {
