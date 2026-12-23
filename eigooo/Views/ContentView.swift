@@ -4,6 +4,7 @@ struct ContentView: View {
     @StateObject private var viewModel: WritingViewModel
     @FocusState private var isInputFocused: Bool
     @State private var isDetailsExpanded = false
+    @State private var isEditorEmpty = true
     #if os(iOS)
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     #endif
@@ -250,8 +251,18 @@ struct ContentView: View {
                     .lineSpacing(4)
                     .scrollContentBackground(.hidden)
                     .accessibilityLabel("変換または添削する文章")
+                    #if os(macOS)
+                    // While an input method is composing, the binding stays empty and NSText.didChangeNotification is not posted.
+                    .onReceive(
+                        NotificationCenter.default
+                            .publisher(for: NSTextStorage.didProcessEditingNotification)
+                            .receive(on: DispatchQueue.main)
+                    ) { _ in
+                        isEditorEmpty = Self.focusedEditor?.string.isEmpty ?? true
+                    }
+                    #endif
 
-                if viewModel.input.isEmpty {
+                if viewModel.input.isEmpty, isEditorEmpty {
                     Text("日本語、または添削したい英文を入力")
                         .font(.title3)
                         .foregroundStyle(.tertiary)
@@ -308,6 +319,12 @@ struct ContentView: View {
             cardShape.strokeBorder(Theme.hairline)
         }
     }
+
+    #if os(macOS)
+    private static var focusedEditor: NSTextView? {
+        NSApp.windows.lazy.compactMap { $0.firstResponder as? NSTextView }.first { $0.isEditable }
+    }
+    #endif
 
     // MARK: - Banners
 
