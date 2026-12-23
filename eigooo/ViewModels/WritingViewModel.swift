@@ -210,7 +210,10 @@ final class WritingViewModel: ObservableObject {
             guard let self else { return }
 
             do {
-                for try await loadedDetails in engine.streamDetails(for: request, result: completedResult) {
+                let stream = engine.streamDetails(
+                    for: request, result: completedResult, translation: translation
+                )
+                for try await loadedDetails in stream {
                     try Task.checkCancellation()
                     guard activeRequestID == requestID, result == completedResult else { return }
                     details = loadedDetails

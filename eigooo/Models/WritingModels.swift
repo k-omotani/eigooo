@@ -146,8 +146,9 @@ struct WordNote: Equatable, Sendable {
     /// Orders notes by where they occur in `text` and drops the ones a reader could not use:
     /// terms that are not in the text, repeats, and meanings that are not in Japanese.
     static func cleaned(_ notes: [WordNote], for text: String) -> [WordNote] {
+        let textWords = Vocabulary.tokens(in: text)
         var seen = Set<String>()
-        let located: [(position: String.Index, note: WordNote)] = notes.compactMap { note in
+        let located: [(position: Int, note: WordNote)] = notes.compactMap { note in
             let term = note.term.trimmingCharacters(in: .whitespacesAndNewlines)
             let meaning = note.meaning.trimmingCharacters(in: .whitespacesAndNewlines)
             // The model can run past the end of its last note and repeat the whole list inside it.
@@ -155,9 +156,7 @@ struct WordNote: Equatable, Sendable {
                 .trimmingCharacters(in: .whitespacesAndNewlines)
 
             // Phrasal verbs can be split in the text ("rolled it back"), so each word is looked up on its own.
-            let positions = term.split(separator: " ").map {
-                text.range(of: $0, options: .caseInsensitive)?.lowerBound
-            }
+            let positions = Vocabulary.tokens(in: term).map { textWords.firstIndex(of: $0) }
             guard let position = positions.first ?? nil,
                   !positions.contains(nil),
                   term.contains(where: \.isLetter),
@@ -177,7 +176,7 @@ struct WordNote: Equatable, Sendable {
 }
 
 enum Vocabulary {
-    static let maximumWords = 18
+    static let maximumTerms = 18
 
     private static let functionWords: Set<String> = [
         "a", "an", "the", "this", "that", "these", "those", "there", "here",
@@ -191,19 +190,24 @@ enum Vocabulary {
     /// Combines the phrases that really occur in the text with its remaining words, so that
     /// "push it back" is explained as one phrase and not as "push" and "back".
     static func terms(in text: String, phrases: [String]) -> [String] {
-        let textWords = Set(text.lowercased().split { !$0.isLetter && !"'’-".contains($0) }.map(String.init))
+        let textWords = Set(tokens(in: text))
         let found = phrases.filter { phrase in
-            let parts = phrase.lowercased().split(separator: " ").map(String.init)
+            let parts = tokens(in: phrase)
             return parts.count > 1 && textWords.isSuperset(of: parts)
         }
-        let covered = Set(found.flatMap { $0.lowercased().split(separator: " ").map(String.init) })
-        return found + words(in: text).filter { !covered.contains($0.lowercased()) }
+        let covered = Set(found.flatMap { tokens(in: $0) })
+        let terms = found + words(in: text).filter { !covered.contains($0.lowercased()) }
+        return Array(terms.prefix(maximumTerms))
     }
 
-    /// The first distinct words worth explaining in an English text, in order of appearance.
+    static func tokens(in text: String) -> [String] {
+        text.lowercased().split { !$0.isLetter && !$0.isNumber && !"'’-#".contains($0) }.map(String.init)
+    }
+
+    /// The distinct words worth explaining in an English text, in order of appearance.
     static func words(in text: String) -> [String] {
         var seen = Set<String>()
-        let words = text.split { !$0.isLetter && !$0.isNumber && !"'’-#".contains($0) }
+        return text.split { !$0.isLetter && !$0.isNumber && !"'’-#".contains($0) }
             .map(String.init)
             .filter { word in
                 let key = word.lowercased()
@@ -214,7 +218,6 @@ enum Vocabulary {
                     && !key.hasSuffix("n't") && !key.hasSuffix("n’t")
                     && seen.insert(key).inserted
             }
-        return Array(words.prefix(maximumWords))
     }
 }
 

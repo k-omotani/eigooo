@@ -99,7 +99,11 @@ struct FoundationModelsEngine: WritingEngine {
         }
     }
 
-    func streamDetails(for request: WritingRequest, result: String) -> AsyncThrowingStream<WritingDetails, Error> {
+    func streamDetails(
+        for request: WritingRequest,
+        result: String,
+        translation: String?
+    ) -> AsyncThrowingStream<WritingDetails, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
@@ -126,9 +130,14 @@ struct FoundationModelsEngine: WritingEngine {
                     details.alternatives = alternatives.phrasings
                     continuation.yield(details)
 
-                    let japanese = request.mode == .compose
-                        ? request.input
-                        : try await japaneseTranslation(of: result)
+                    let japanese: String
+                    if request.mode == .compose {
+                        japanese = request.input
+                    } else if let translation {
+                        japanese = translation
+                    } else {
+                        japanese = try await japaneseTranslation(of: result)
+                    }
                     let phrases = try await generate(
                         GeneratedPhrases.self,
                         instructions: PromptBuilder.phrasesInstructions,
@@ -265,7 +274,7 @@ struct GeneratedReasons {
 
 @Generable
 struct GeneratedPhrases {
-    @Guide(description: "Phrasal verbs and idioms in dictionary form", .maximumCount(6))
+    @Guide(description: "Phrasal verbs and idioms, in the form used in the text", .maximumCount(6))
     var phrases: [String]
 }
 

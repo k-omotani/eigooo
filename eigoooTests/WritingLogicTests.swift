@@ -226,6 +226,10 @@ final class WritingLogicTests: XCTestCase {
         XCTAssertEqual(viewModel.translation, "明日の会議を後ろ倒しにしてもよいですか？")
         XCTAssertEqual(engine.translatedTexts, ["Would it be okay to push tomorrow's meeting back?"])
 
+        viewModel.loadDetailsIfNeeded()
+        await waitUntil { !viewModel.isLoadingDetails }
+        XCTAssertEqual(engine.detailsTranslation, viewModel.translation)
+
         viewModel.input = "Another text."
         viewModel.inputChanged()
         XCTAssertNil(viewModel.translation)
@@ -306,6 +310,18 @@ final class WritingLogicTests: XCTestCase {
         )
     }
 
+    func testWordNotesMatchWholeWords() {
+        let notes = ["late", "report"].map { WordNote(term: $0, meaning: "意味", note: "") }
+        XCTAssertEqual(WordNote.cleaned(notes, for: "Please update the latest report.").map(\.term), ["report"])
+    }
+
+    func testVocabularyLimitIncludesPhrases() {
+        let words = (0..<Vocabulary.maximumTerms).map { "word" + String(repeating: "x", count: $0) }
+        let terms = Vocabulary.terms(in: words.joined(separator: " ") + " push it back", phrases: ["push back"])
+        XCTAssertEqual(terms.count, Vocabulary.maximumTerms)
+        XCTAssertEqual(terms.first, "push back")
+    }
+
     func testVocabularyJoinsPhrasesThatOccurInTheText() {
         XCTAssertEqual(
             Vocabulary.terms(in: "Can we push the review back?", phrases: ["push back", "look into", "review"]),
@@ -349,6 +365,7 @@ final class WritingLogicTests: XCTestCase {
 
 private final class MockWritingEngine: WritingEngine, @unchecked Sendable {
     private(set) var detailsCallCount = 0
+    private(set) var detailsTranslation: String?
     private(set) var translatedTexts: [String] = []
     private let fails: Bool
     private let failingDetails: Int
@@ -381,8 +398,13 @@ private final class MockWritingEngine: WritingEngine, @unchecked Sendable {
         return "明日の会議を後ろ倒しにしてもよいですか？"
     }
 
-    func streamDetails(for request: WritingRequest, result: String) -> AsyncThrowingStream<WritingDetails, Error> {
+    func streamDetails(
+        for request: WritingRequest,
+        result: String,
+        translation: String?
+    ) -> AsyncThrowingStream<WritingDetails, Error> {
         detailsCallCount += 1
+        detailsTranslation = translation
         let fails = detailsCallCount <= failingDetails
         return AsyncThrowingStream { continuation in
             var details = WritingDetails(corrections: [Correction(original: "a", corrected: "b", reason: "理由です。")])
