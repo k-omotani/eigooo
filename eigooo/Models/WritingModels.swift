@@ -33,6 +33,8 @@ enum WritingTone: String, Codable, CaseIterable, Identifiable, Sendable {
     case polite
     case casual
 
+    static let byFormality: [WritingTone] = [.casual, .standard, .polite]
+
     var id: String { rawValue }
 
     var title: String {
@@ -62,16 +64,157 @@ struct WritingRequest: Equatable, Sendable {
 }
 
 struct WritingDetails: Equatable, Sendable {
-    var assessment: String
-    var explanations: [String]
-    var alternatives: [String]
-    var changes: [String]
+    /// Nil when translating from Japanese, empty when proofreading changed nothing.
+    var corrections: [Correction]?
+    var alternatives: [AlternativePhrasing] = []
+    var words: [WordNote] = []
 
     var isEmpty: Bool {
-        assessment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && explanations.isEmpty
-            && alternatives.isEmpty
-            && changes.isEmpty
+        corrections == nil && alternatives.isEmpty && words.isEmpty
+    }
+}
+
+/// One place where proofreading changed the text. `reason` is empty when none could be given.
+struct Correction: Equatable, Sendable {
+    let original: String
+    let corrected: String
+    var reason = ""
+
+    /// Compares two texts word by word. An insertion or deletion includes the next word, so neither side is empty.
+    static func between(_ original: String, and corrected: String) -> [Correction] {
+        let old = original.split(whereSeparator: \.isWhitespace).map(String.init)
+        let new = corrected.split(whereSeparator: \.isWhitespace).map(String.init)
+        var removed = Set<Int>()
+        var inserted = Set<Int>()
+        for change in new.difference(from: old) {
+            switch change {
+            case .remove(let offset, _, _): removed.insert(offset)
+            case .insert(let offset, _, _): inserted.insert(offset)
+            }
+        }
+
+        var corrections: [Correction] = []
+        var i = 0
+        var j = 0
+        while i < old.count || j < new.count {
+            guard removed.contains(i) || inserted.contains(j) else {
+                i += 1
+                j += 1
+                continue
+            }
+            var before: [String] = []
+            var after: [String] = []
+            while removed.contains(i) || inserted.contains(j) {
+                if removed.contains(i) {
+                    before.append(old[i])
+                    i += 1
+                } else {
+                    after.append(new[j])
+                    j += 1
+                }
+            }
+            if before.isEmpty || after.isEmpty {
+                if i < old.count, j < new.count {
+                    before.append(old[i])
+                    after.append(new[j])
+                    i += 1
+                    j += 1
+                } else if i > before.count, j > after.count {
+                    before.insert(old[i - before.count - 1], at: 0)
+                    after.insert(new[j - after.count - 1], at: 0)
+                }
+            }
+            corrections.append(Correction(
+                original: before.joined(separator: " "), corrected: after.joined(separator: " ")
+            ))
+        }
+        return corrections
+    }
+}
+
+struct AlternativePhrasing: Equatable, Sendable {
+    let tone: WritingTone
+    let text: String
+}
+
+/// The meaning of one word or set phrase, both parts in Japanese. `note` may be empty.
+struct WordNote: Equatable, Sendable {
+    let term: String
+    let meaning: String
+    let note: String
+
+    /// Orders notes by where they occur in `text` and drops the ones a reader could not use:
+    /// terms that are not in the text, repeats, and meanings that are not in Japanese.
+    static func cleaned(_ notes: [WordNote], for text: String) -> [WordNote] {
+        var seen = Set<String>()
+        let located: [(position: String.Index, note: WordNote)] = notes.compactMap { note in
+            let term = note.term.trimmingCharacters(in: .whitespacesAndNewlines)
+            let meaning = note.meaning.trimmingCharacters(in: .whitespacesAndNewlines)
+            // The model can run past the end of its last note and repeat the whole list inside it.
+            let detail = (note.note.split(whereSeparator: { $0.isNewline || "}]".contains($0) }).first ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+
+            // Phrasal verbs can be split in the text ("rolled it back"), so each word is looked up on its own.
+            let positions = term.split(separator: " ").map {
+                text.range(of: $0, options: .caseInsensitive)?.lowerBound
+            }
+            guard let position = positions.first ?? nil,
+                  !positions.contains(nil),
+                  term.contains(where: \.isLetter),
+                  LanguageDetector.containsJapanese(meaning),
+                  seen.insert(term.lowercased()).inserted
+            else {
+                return nil
+            }
+            return (position, WordNote(
+                term: term,
+                meaning: meaning,
+                note: LanguageDetector.containsJapanese(detail) ? detail : ""
+            ))
+        }
+        return located.sorted { $0.position < $1.position }.map(\.note)
+    }
+}
+
+enum Vocabulary {
+    static let maximumWords = 18
+
+    private static let functionWords: Set<String> = [
+        "a", "an", "the", "this", "that", "these", "those", "there", "here",
+        "i", "me", "my", "you", "your", "he", "him", "his", "she", "her", "it", "its",
+        "we", "us", "our", "they", "them", "their", "who", "what", "which",
+        "am", "is", "are", "was", "were", "be", "been", "being",
+        "do", "does", "did", "have", "has", "had", "to", "of", "for", "at", "in", "with", "and", "or", "but", "so", "as", "if", "when", "not",
+        "will", "can", "could", "would", "should", "may", "might"
+    ]
+
+    /// Combines the phrases that really occur in the text with its remaining words, so that
+    /// "push it back" is explained as one phrase and not as "push" and "back".
+    static func terms(in text: String, phrases: [String]) -> [String] {
+        let textWords = Set(text.lowercased().split { !$0.isLetter && !"'’-".contains($0) }.map(String.init))
+        let found = phrases.filter { phrase in
+            let parts = phrase.lowercased().split(separator: " ").map(String.init)
+            return parts.count > 1 && textWords.isSuperset(of: parts)
+        }
+        let covered = Set(found.flatMap { $0.lowercased().split(separator: " ").map(String.init) })
+        return found + words(in: text).filter { !covered.contains($0.lowercased()) }
+    }
+
+    /// The first distinct words worth explaining in an English text, in order of appearance.
+    static func words(in text: String) -> [String] {
+        var seen = Set<String>()
+        let words = text.split { !$0.isLetter && !$0.isNumber && !"'’-#".contains($0) }
+            .map(String.init)
+            .filter { word in
+                let key = word.lowercased()
+                let base = key.split { "'’".contains($0) }.first.map(String.init) ?? key
+                return !key.contains(where: \.isNumber)
+                    && key.contains(where: \.isLetter)
+                    && !functionWords.contains(base)
+                    && !key.hasSuffix("n't") && !key.hasSuffix("n’t")
+                    && seen.insert(key).inserted
+            }
+        return Array(words.prefix(maximumWords))
     }
 }
 
@@ -144,6 +287,10 @@ enum LanguageDetector {
         case .automatic:
             return detectedMode(for: input)
         }
+    }
+
+    static func containsJapanese(_ text: String) -> Bool {
+        text.unicodeScalars.contains { (0x3040...0x30FF).contains($0.value) || (0x4E00...0x9FFF).contains($0.value) }
     }
 
     static func detectedMode(for input: String) -> ResolvedWritingMode {

@@ -91,7 +91,7 @@ final class WritingLogicTests: XCTestCase {
         viewModel.loadDetailsIfNeeded()
 
         XCTAssertEqual(engine.detailsCallCount, 1)
-        XCTAssertEqual(viewModel.details?.assessment, "自然な表現です。")
+        XCTAssertEqual(viewModel.details?.corrections?.first?.reason, "理由です。")
     }
 
     @MainActor
@@ -198,7 +198,7 @@ final class WritingLogicTests: XCTestCase {
 
         viewModel.loadDetailsIfNeeded()
         await waitUntil { !viewModel.isLoadingDetails }
-        XCTAssertEqual(viewModel.details?.assessment, "自然な表現です。")
+        XCTAssertEqual(viewModel.details?.corrections?.first?.reason, "理由です。")
     }
 
     @MainActor
@@ -213,6 +213,121 @@ final class WritingLogicTests: XCTestCase {
         XCTAssertEqual(viewModel.input, "確認をお願いします。")
         XCTAssertEqual(viewModel.resultMode, .compose)
         XCTAssertFalse(viewModel.result.isEmpty)
+    }
+
+    @MainActor
+    func testProofreadingResultGetsJapaneseTranslation() async {
+        let engine = MockWritingEngine()
+        let viewModel = WritingViewModel(engine: engine, history: makeHistory())
+        viewModel.input = "Can we push meeting tomorrow back?"
+        viewModel.generate()
+        await waitUntil { viewModel.translation != nil }
+
+        XCTAssertEqual(viewModel.translation, "明日の会議を後ろ倒しにしてもよいですか？")
+        XCTAssertEqual(engine.translatedTexts, ["Would it be okay to push tomorrow's meeting back?"])
+
+        viewModel.input = "Another text."
+        viewModel.inputChanged()
+        XCTAssertNil(viewModel.translation)
+    }
+
+    @MainActor
+    func testComposedResultIsNotTranslatedBack() async {
+        let engine = MockWritingEngine()
+        let viewModel = WritingViewModel(engine: engine, history: makeHistory())
+        viewModel.input = "明日の会議を遅らせてもいいですか？"
+        viewModel.generate()
+        await waitUntil { !viewModel.isGenerating }
+
+        XCTAssertFalse(viewModel.isLoadingTranslation)
+        XCTAssertTrue(engine.translatedTexts.isEmpty)
+    }
+
+    @MainActor
+    func testFailedTranslationKeepsResultAndCanBeRetried() async {
+        let engine = MockWritingEngine(failingTranslations: 1)
+        let viewModel = WritingViewModel(engine: engine, history: makeHistory())
+        viewModel.input = "Please confirm it."
+        viewModel.generate()
+        await waitUntil { viewModel.didTranslationFail }
+
+        XCTAssertTrue(viewModel.hasResult)
+        XCTAssertNil(viewModel.errorMessage)
+
+        viewModel.loadTranslationIfNeeded()
+        await waitUntil { viewModel.translation != nil }
+        XCTAssertFalse(viewModel.didTranslationFail)
+    }
+
+    @MainActor
+    func testRestoredProofreadingIsTranslated() async {
+        let viewModel = WritingViewModel(engine: MockWritingEngine(), history: makeHistory())
+        viewModel.restore(HistoryEntry(input: "Confirm it.", mode: .proofread, tone: .standard, result: "Please confirm."))
+        await waitUntil { viewModel.translation != nil }
+        XCTAssertFalse(viewModel.isLoadingTranslation)
+    }
+
+    @MainActor
+    func testFailedDetailsKeepFinishedSectionsAndCanBeRetried() async {
+        let engine = MockWritingEngine(failingDetails: 1)
+        let viewModel = WritingViewModel(engine: engine, history: makeHistory())
+        viewModel.input = "確認をお願いします。"
+        viewModel.generate()
+        await waitUntil { !viewModel.isGenerating }
+
+        viewModel.loadDetailsIfNeeded()
+        await waitUntil { !viewModel.isLoadingDetails }
+        XCTAssertEqual(viewModel.details?.corrections?.first?.reason, "理由です。")
+        XCTAssertFalse(viewModel.detailsErrorMessage == nil)
+
+        viewModel.loadDetailsIfNeeded()
+        await waitUntil { !viewModel.isLoadingDetails }
+        XCTAssertNil(viewModel.detailsErrorMessage)
+        XCTAssertEqual(viewModel.details?.alternatives.map(\.tone), [.casual, .standard, .polite])
+    }
+
+    func testWordNotesKeepOnlyJapaneseNotesForWordsInTheText() {
+        func note(_ term: String, _ meaning: String = "意味", _ note: String = "説明です。") -> WordNote {
+            WordNote(term: term, meaning: meaning, note: note)
+        }
+        let notes = [
+            note(" rolled back "), note("Rolled Back"), note("revert"), note("#1234"),
+            note("failed", "did not succeed"), note("config", "設定", "configuration"), note("deploy")
+        ]
+
+        let cleaned = WordNote.cleaned(notes, for: "The deploy failed, so I rolled it back. See #1234 for the config.")
+        XCTAssertEqual(cleaned, [note("deploy"), note("rolled back"), note("config", "設定", "")])
+    }
+
+    func testVocabularySkipsFunctionWordsNumbersAndRepeats() {
+        XCTAssertEqual(
+            Vocabulary.words(in: "I'm still waiting on the load test for #1234. The test isn't done."),
+            ["still", "waiting", "on", "load", "test", "done"]
+        )
+    }
+
+    func testVocabularyJoinsPhrasesThatOccurInTheText() {
+        XCTAssertEqual(
+            Vocabulary.terms(in: "Can we push the review back?", phrases: ["push back", "look into", "review"]),
+            ["push back", "review"]
+        )
+    }
+
+    func testCorrectionsListOnlyWhatChanged() {
+        XCTAssertEqual(
+            Correction.between(
+                "Can we push meeting back? I still wait it",
+                and: "Can we push the meeting back? I'm still waiting for it now"
+            ),
+            [
+                Correction(original: "meeting", corrected: "the meeting"),
+                Correction(original: "I", corrected: "I'm"),
+                Correction(original: "wait", corrected: "waiting for"),
+                Correction(original: "it", corrected: "it now")
+            ]
+        )
+        XCTAssertEqual(Correction.between("All good.", and: "All good."), [])
+        XCTAssertEqual(Correction.between("Go now please", and: "Go now"), [Correction(original: "now please", corrected: "now")])
     }
 
     private func makeHistory() -> HistoryStore {
@@ -234,10 +349,15 @@ final class WritingLogicTests: XCTestCase {
 
 private final class MockWritingEngine: WritingEngine, @unchecked Sendable {
     private(set) var detailsCallCount = 0
+    private(set) var translatedTexts: [String] = []
     private let fails: Bool
+    private let failingDetails: Int
+    private var failingTranslations: Int
 
-    init(fails: Bool = false) {
+    init(fails: Bool = false, failingDetails: Int = 0, failingTranslations: Int = 0) {
         self.fails = fails
+        self.failingDetails = failingDetails
+        self.failingTranslations = failingTranslations
     }
 
     func availability() -> EngineAvailability {
@@ -252,13 +372,31 @@ private final class MockWritingEngine: WritingEngine, @unchecked Sendable {
         }
     }
 
-    func details(for request: WritingRequest, result: String) async throws -> WritingDetails {
+    func japaneseTranslation(of english: String) async throws -> String {
+        translatedTexts.append(english)
+        if failingTranslations > 0 {
+            failingTranslations -= 1
+            throw WritingEngineError.generationFailed
+        }
+        return "明日の会議を後ろ倒しにしてもよいですか？"
+    }
+
+    func streamDetails(for request: WritingRequest, result: String) -> AsyncThrowingStream<WritingDetails, Error> {
         detailsCallCount += 1
-        return WritingDetails(
-            assessment: "自然な表現です。",
-            explanations: ["push back は予定を後ろ倒しにする表現です。"],
-            alternatives: ["Could we move tomorrow's meeting to a later time?"],
-            changes: []
-        )
+        let fails = detailsCallCount <= failingDetails
+        return AsyncThrowingStream { continuation in
+            var details = WritingDetails(corrections: [Correction(original: "a", corrected: "b", reason: "理由です。")])
+            continuation.yield(details)
+            guard !fails else {
+                continuation.finish(throwing: WritingEngineError.generationFailed)
+                return
+            }
+            details.words = [WordNote(term: "push back", meaning: "後ろ倒しにする", note: "予定を遅らせるときに使います。")]
+            details.alternatives = WritingTone.byFormality.map {
+                AlternativePhrasing(tone: $0, text: "Could we move tomorrow's meeting?")
+            }
+            continuation.yield(details)
+            continuation.finish()
+        }
     }
 }
