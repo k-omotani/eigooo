@@ -315,6 +315,12 @@ final class WritingLogicTests: XCTestCase {
         XCTAssertEqual(WordNote.cleaned(notes, for: "Please update the latest report.").map(\.term), ["report"])
     }
 
+    func testQuotationMarksAreNotPartOfWords() {
+        XCTAssertEqual(Vocabulary.words(in: "Update 'report' and let's go"), ["Update", "report", "let's", "go"])
+        let notes = [WordNote(term: "report", meaning: "報告書", note: "")]
+        XCTAssertEqual(WordNote.cleaned(notes, for: "Please update 'report' today."), notes)
+    }
+
     func testVocabularyLimitIncludesPhrases() {
         let words = (0..<Vocabulary.maximumTerms).map { "word" + String(repeating: "x", count: $0) }
         let terms = Vocabulary.terms(in: words.joined(separator: " ") + " push it back", phrases: ["push back"])

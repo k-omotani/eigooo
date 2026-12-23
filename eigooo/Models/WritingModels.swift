@@ -201,14 +201,19 @@ enum Vocabulary {
     }
 
     static func tokens(in text: String) -> [String] {
-        text.lowercased().split { !$0.isLetter && !$0.isNumber && !"'’-#".contains($0) }.map(String.init)
+        split(text).map { $0.lowercased() }
+    }
+
+    private static func split(_ text: String) -> [String] {
+        text.split { !$0.isLetter && !$0.isNumber && !"'’-#".contains($0) }
+            .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "'’-")) }
+            .filter { !$0.isEmpty }
     }
 
     /// The distinct words worth explaining in an English text, in order of appearance.
     static func words(in text: String) -> [String] {
         var seen = Set<String>()
-        return text.split { !$0.isLetter && !$0.isNumber && !"'’-#".contains($0) }
-            .map(String.init)
+        return split(text)
             .filter { word in
                 let key = word.lowercased()
                 let base = key.split { "'’".contains($0) }.first.map(String.init) ?? key
